@@ -873,15 +873,10 @@
     },
     {
       "indent": 3,
-      "text": "+------+                   +------+                   +------+\n|      |                   |      |                   |      |\n| NAS  |    --------->     | DRL  |     --------->    | HMS  |\n|      |                   |      |                   |      |\n+------+   1000 streams    +------+    2000 streams   +------+",
+      "text": "+------+                   +------+                   +------+\n|      |                   |      |                   |      |\n| NAS  |    --------->     | DRL  |     --------->    | HMS  |\n|      |                   |      |                   |      |\n+------+   1000 streams    +------+    2000 streams   +------+\n\n           msg 1: str id 0             msg 1: str id 0\n           msg 2: str id 1             msg 2: str id 1\n           ...\n           msg 1000: str id 999        msg 1000: str id 999\n           msg 1001: str id 0          msg 1001: str id 1000",
       "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 14,
-      "text": "msg 1: str id 0             msg 1: str id 0\nmsg 2: str id 1             msg 2: str id 1\n...\nmsg 1000: str id 999        msg 1000: str id 999\nmsg 1001: str id 0          msg 1001: str id 1000",
-      "raw": true,
-      "ja": ""
+      "ja": "",
+      "merged_paragraphs": 1
     },
     {
       "indent": 3,
@@ -1152,15 +1147,10 @@
     },
     {
       "indent": 3,
-      "text": "Status:\n  OKAY:       The connection is up\n  SUSPECT:    Failover has been initiated on the connection.\n  DOWN:       Connection has been closed.\n  REOPEN:     Attempting to reopen a closed connection\n  INITIAL:    The initial state of the pcb when it is first created.\n              The pcb has never been opened.",
+      "text": "Status:\n  OKAY:       The connection is up\n  SUSPECT:    Failover has been initiated on the connection.\n  DOWN:       Connection has been closed.\n  REOPEN:     Attempting to reopen a closed connection\n  INITIAL:    The initial state of the pcb when it is first created.\n              The pcb has never been opened.\n\nVariables:\n  Pending:    Set to TRUE if there is an outstanding unanswered\n              watchdog request\n  Tw:         Watchdog timer value\n  NumDWA:     Number of DWAs received during REOPEN",
       "ja": "",
-      "raw": true
-    },
-    {
-      "indent": 3,
-      "text": "Variables:\n  Pending:    Set to TRUE if there is an outstanding unanswered\n              watchdog request\n  Tw:         Watchdog timer value\n  NumDWA:     Number of DWAs received during REOPEN",
-      "ja": "",
-      "raw": true
+      "raw": true,
+      "merged_paragraphs": 1
     },
     {
       "indent": 3,
@@ -1169,51 +1159,10 @@
     },
     {
       "indent": 3,
-      "text": "SetWatchdog()\n{\n/*\n SetWatchdog() is called whenever it is necessary\n to reset the watchdog timer Tw.  The value of the\n watchdog timer is calculated based on the default\n initial value TWINIT and a jitter ranging from\n -2 to 2 seconds.  The default for TWINIT is 30 seconds,\n and MUST NOT be set lower than 6 seconds.\n*/\n    Tw=TWINIT -2.0 + 4.0 * random() ;\n    SetTimer(Tw) ;\n    return ;\n}",
+      "text": "SetWatchdog()\n{\n/*\n SetWatchdog() is called whenever it is necessary\n to reset the watchdog timer Tw.  The value of the\n watchdog timer is calculated based on the default\n initial value TWINIT and a jitter ranging from\n -2 to 2 seconds.  The default for TWINIT is 30 seconds,\n and MUST NOT be set lower than 6 seconds.\n*/\n    Tw=TWINIT -2.0 + 4.0 * random() ;\n    SetTimer(Tw) ;\n    return ;\n}\n\n/*\n OnReceive() is called whenever a message\n is received from the peer.  This message MAY\n be a request or an answer, and can include\n DWR and DWA messages.  Pending is assumed to\n be a global variable.\n*/\nOnReceive(pcb, msgType)\n\n{\n   if (msgType == DWA) {\n        Pending = FALSE;\n        }\n   switch (pcb->Status){\n   case OKAY:\n        SetWatchdog();\n        break;\n   case SUSPECT:\n        pcb->Status = OKAY;\n        Failback(pcb);\n        SetWatchdog();\n        break;\n   case REOPEN:\n        if (msgType == DWA) {\n           NumDWA++;\n           if (NumDWA == 3) {\n              pcb->status = OKAY;\n              Failback();\n           }\n        } else {\n           Throwaway(received packet);\n        }\n        break;\n   case INITIAL:\n   case DOWN:\n        Throwaway(received packet);\n        break;\n   default:\n        Error(\"Shouldn't be here!\");\n        break;\n   }\n}\n\n/*\nOnTimerElapsed() is called whenever Tw reaches zero (0).\n*/\nOnTimerElapsed(pcb)\n{\n    switch (pcb->status){\n       case OKAY:\n          if (!Pending) {\n             SendWatchdog(pcb);\n             SetWatchdog();\n             Pending = TRUE;\n             break;\n          }\n          pcb->status = SUSPECT;\n\n          FailOver(pcb);\n          SetWatchdog();\n          break ;\n       case SUSPECT:\n          pcb->status = DOWN;\n          CloseConnection(pcb);\n          SetWatchdog();\n          break;\n       case INITIAL:\n       case DOWN:\n          AttemptOpen(pcb);\n          SetWatchdog();\n          break;\n       case REOPEN:\n          if (!Pending) {\n             SendWatchdog(pbc);\n             SetWatchdog();\n             Pending = TRUE;\n             break;\n          }\n          if (NumDWA < 0) {\n             pcb->status = DOWN;\n             CloseConnection(pcb);\n          } else {\n             NumDWA = -1;\n          }\n          SetWatchdog();\n          break;\n       default:\n          error(\"Shouldn't be here!);\n          break;\n       }\n}\n\n/*\nOnConnectionUp() is called whenever a connection comes up\n*/\nOnConnectionUp(pcb)\n{\n    switch (pcb->status){\n       case INITIAL:\n          pcb->status = OKAY;\n          SetWatchdog();\n          break;\n       case DOWN:\n          pcb->status = REOPEN;\n          NumDWA = 0;\n          SendWatchdog(pcb);\n\n          SetWatchdog();\n          Pending = TRUE;\n          break;\n       default:\n          error(\"Shouldn't be here!);\n          break;\n       }\n}\n\n/*\nOnConnectionDown() is called whenever a connection goes down\n*/\nOnConnectionDown(pcb)\n{\n    pcb->status = DOWN;\n    CloseConnection();\n    switch (pcb->status){\n       case OKAY:\n          Failover(pcb);\n          SetWatchdog();\n          break;\n       case SUSPECT:\n       case REOPEN:\n          SetWatchdog();\n          break;\n       default:\n          error(\"Shouldn't be here!);\n          break;\n       }\n}",
       "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "/*\n OnReceive() is called whenever a message\n is received from the peer.  This message MAY\n be a request or an answer, and can include\n DWR and DWA messages.  Pending is assumed to\n be a global variable.\n*/\nOnReceive(pcb, msgType)",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "{\n   if (msgType == DWA) {\n        Pending = FALSE;\n        }\n   switch (pcb->Status){\n   case OKAY:\n        SetWatchdog();\n        break;\n   case SUSPECT:\n        pcb->Status = OKAY;\n        Failback(pcb);\n        SetWatchdog();\n        break;\n   case REOPEN:\n        if (msgType == DWA) {\n           NumDWA++;\n           if (NumDWA == 3) {\n              pcb->status = OKAY;\n              Failback();\n           }\n        } else {\n           Throwaway(received packet);\n        }\n        break;\n   case INITIAL:\n   case DOWN:\n        Throwaway(received packet);\n        break;\n   default:\n        Error(\"Shouldn't be here!\");\n        break;\n   }\n}",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "/*\nOnTimerElapsed() is called whenever Tw reaches zero (0).\n*/\nOnTimerElapsed(pcb)\n{\n    switch (pcb->status){\n       case OKAY:\n          if (!Pending) {\n             SendWatchdog(pcb);\n             SetWatchdog();\n             Pending = TRUE;\n             break;\n          }\n          pcb->status = SUSPECT;",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "          FailOver(pcb);\n          SetWatchdog();\n          break ;\n       case SUSPECT:\n          pcb->status = DOWN;\n          CloseConnection(pcb);\n          SetWatchdog();\n          break;\n       case INITIAL:\n       case DOWN:\n          AttemptOpen(pcb);\n          SetWatchdog();\n          break;\n       case REOPEN:\n          if (!Pending) {\n             SendWatchdog(pbc);\n             SetWatchdog();\n             Pending = TRUE;\n             break;\n          }\n          if (NumDWA < 0) {\n             pcb->status = DOWN;\n             CloseConnection(pcb);\n          } else {\n             NumDWA = -1;\n          }\n          SetWatchdog();\n          break;\n       default:\n          error(\"Shouldn't be here!);\n          break;\n       }\n}",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "/*\nOnConnectionUp() is called whenever a connection comes up\n*/\nOnConnectionUp(pcb)\n{\n    switch (pcb->status){\n       case INITIAL:\n          pcb->status = OKAY;\n          SetWatchdog();\n          break;\n       case DOWN:\n          pcb->status = REOPEN;\n          NumDWA = 0;\n          SendWatchdog(pcb);",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "          SetWatchdog();\n          Pending = TRUE;\n          break;\n       default:\n          error(\"Shouldn't be here!);\n          break;\n       }\n}",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "/*\nOnConnectionDown() is called whenever a connection goes down\n*/\nOnConnectionDown(pcb)\n{\n    pcb->status = DOWN;\n    CloseConnection();\n    switch (pcb->status){\n       case OKAY:\n          Failover(pcb);\n          SetWatchdog();\n          break;\n       case SUSPECT:\n       case REOPEN:\n          SetWatchdog();\n          break;\n       default:\n          error(\"Shouldn't be here!);\n          break;\n       }\n}",
-      "raw": true,
-      "ja": ""
+      "ja": "",
+      "merged_paragraphs": 7
     },
     {
       "indent": 3,
@@ -1223,15 +1172,10 @@
     },
     {
       "indent": 3,
-      "text": "STATE         Event                Actions              New State\n=====         ------               -------              ----------\nOKAY          Receive DWA          Pending = FALSE\n                                   SetWatchdog()        OKAY\nOKAY          Receive non-DWA      SetWatchdog()        OKAY\nSUSPECT       Receive DWA          Pending = FALSE\n                                   Failback()\n                                   SetWatchdog()        OKAY\nSUSPECT       Receive non-DWA      Failback()\n                                   SetWatchdog()        OKAY\nREOPEN        Receive DWA &        Pending = FALSE\n              NumDWA == 2          NumDWA++\n                                   Failback()           OKAY\nREOPEN        Receive DWA &        Pending = FALSE\n              NumDWA < 2           NumDWA++             REOPEN",
+      "text": "STATE         Event                Actions              New State\n=====         ------               -------              ----------\nOKAY          Receive DWA          Pending = FALSE\n                                   SetWatchdog()        OKAY\nOKAY          Receive non-DWA      SetWatchdog()        OKAY\nSUSPECT       Receive DWA          Pending = FALSE\n                                   Failback()\n                                   SetWatchdog()        OKAY\nSUSPECT       Receive non-DWA      Failback()\n                                   SetWatchdog()        OKAY\nREOPEN        Receive DWA &        Pending = FALSE\n              NumDWA == 2          NumDWA++\n                                   Failback()           OKAY\nREOPEN        Receive DWA &        Pending = FALSE\n              NumDWA < 2           NumDWA++             REOPEN\n\nSTATE         Event                Actions              New State\n=====         ------               -------              ----------\nREOPEN        Receive non-DWA      Throwaway()          REOPEN\nINITIAL       Receive DWA          Pending = FALSE\n                                   Throwaway()          INITIAL\nINITIAL       Receive non-DWA      Throwaway()          INITIAL\nDOWN          Receive DWA          Pending = FALSE\n                                   Throwaway()          DOWN\nDOWN          Receive non-DWA      Throwaway()          DOWN\nOKAY          Timer expires &      SendWatchdog()\n              !Pending             SetWatchdog()\n                                   Pending = TRUE       OKAY\nOKAY          Timer expires &      Failover()\n              Pending              SetWatchdog()        SUSPECT\nSUSPECT       Timer expires        CloseConnection()\n                                   SetWatchdog()        DOWN\nINITIAL       Timer expires        AttemptOpen()\n                                   SetWatchdog()        INITIAL\nDOWN          Timer expires        AttemptOpen()\n                                   SetWatchdog()        DOWN\nREOPEN        Timer expires &      SendWatchdog()\n              !Pending             SetWatchdog()\n                                   Pending = TRUE       REOPEN\nREOPEN        Timer expires &      CloseConnection()\n              Pending &            SetWatchdog()\n              NumDWA < 0                                DOWN\nREOPEN        Timer expires &      NumDWA = -1\n              Pending &            SetWatchdog()\n              NumDWA >= 0                               REOPEN\nINITIAL       Connection up        SetWatchdog()        OKAY\nDOWN          Connection up        NumDWA = 0\n                                   SendWatchdog()\n                                   SetWatchdog()\n                                   Pending = TRUE       REOPEN\nOKAY          Connection down      CloseConnection()\n                                   Failover()\n                                   SetWatchdog()        DOWN\nSUSPECT       Connection down      CloseConnection()\n                                   SetWatchdog()        DOWN\nREOPEN        Connection down      CloseConnection()\n                                   SetWatchdog()        DOWN\n*/",
       "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "STATE         Event                Actions              New State\n=====         ------               -------              ----------\nREOPEN        Receive non-DWA      Throwaway()          REOPEN\nINITIAL       Receive DWA          Pending = FALSE\n                                   Throwaway()          INITIAL\nINITIAL       Receive non-DWA      Throwaway()          INITIAL\nDOWN          Receive DWA          Pending = FALSE\n                                   Throwaway()          DOWN\nDOWN          Receive non-DWA      Throwaway()          DOWN\nOKAY          Timer expires &      SendWatchdog()\n              !Pending             SetWatchdog()\n                                   Pending = TRUE       OKAY\nOKAY          Timer expires &      Failover()\n              Pending              SetWatchdog()        SUSPECT\nSUSPECT       Timer expires        CloseConnection()\n                                   SetWatchdog()        DOWN\nINITIAL       Timer expires        AttemptOpen()\n                                   SetWatchdog()        INITIAL\nDOWN          Timer expires        AttemptOpen()\n                                   SetWatchdog()        DOWN\nREOPEN        Timer expires &      SendWatchdog()\n              !Pending             SetWatchdog()\n                                   Pending = TRUE       REOPEN\nREOPEN        Timer expires &      CloseConnection()\n              Pending &            SetWatchdog()\n              NumDWA < 0                                DOWN\nREOPEN        Timer expires &      NumDWA = -1\n              Pending &            SetWatchdog()\n              NumDWA >= 0                               REOPEN\nINITIAL       Connection up        SetWatchdog()        OKAY\nDOWN          Connection up        NumDWA = 0\n                                   SendWatchdog()\n                                   SetWatchdog()\n                                   Pending = TRUE       REOPEN\nOKAY          Connection down      CloseConnection()\n                                   Failover()\n                                   SetWatchdog()        DOWN\nSUSPECT       Connection down      CloseConnection()\n                                   SetWatchdog()        DOWN\nREOPEN        Connection down      CloseConnection()\n                                   SetWatchdog()        DOWN\n*/",
-      "raw": true,
-      "ja": ""
+      "ja": "",
+      "merged_paragraphs": 1
     },
     {
       "indent": 0,
@@ -1282,51 +1226,10 @@
     },
     {
       "indent": 3,
-      "text": "Time            NAS           Relay/Proxy           Server\n------          ---           -----------           ------",
+      "text": "Time            NAS           Relay/Proxy           Server\n------          ---           -----------           ------\n\n0               Request\n                ------->\nOTTnp + Tpr                     Request\n                                ------->\n\nOTTnp + TdA                     Delayed ACK\n                                <-------\n\nOTTnp + OTTps +                                 Reply/ACK\nTpr + Tsr                                       <-------\n\nOTTnp + OTTps +\nTpr + Tsr +                     Reply\nOTTsp + TpR                     <-------\n\nOTTnp + OTTps +\nTpr + Tsr +                     Delayed ACK\nOTTsp + TdA                     ------->\n\nOTTnp + OTTps +\nOTTsp + OTTpn +\nTpr + Tsr +      Delayed ACK\nTpR + TdA        ------->\n\nKey\n---\nOTT   = One-way Trip Time\nOTTnp = One-way trip time (NAS to Relay/Proxy)\nOTTpn = One-way trip time (Relay/Proxy to NAS)\nOTTps = One-way trip time (Relay/Proxy to Server)\nOTTsp = One-way trip time (Server to Relay/Proxy)\nTdA   = Delayed ACK timer\nTpr   = Relay/Proxy request processing time\nTpR   = Relay/Proxy reply processing time\nTsr   = Server request processing time",
       "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "0               Request\n                ------->\nOTTnp + Tpr                     Request\n                                ------->",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "OTTnp + TdA                     Delayed ACK\n                                <-------",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "OTTnp + OTTps +                                 Reply/ACK\nTpr + Tsr                                       <-------",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "OTTnp + OTTps +\nTpr + Tsr +                     Reply\nOTTsp + TpR                     <-------",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "OTTnp + OTTps +\nTpr + Tsr +                     Delayed ACK\nOTTsp + TdA                     ------->",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "OTTnp + OTTps +\nOTTsp + OTTpn +\nTpr + Tsr +      Delayed ACK\nTpR + TdA        ------->",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "Key\n---\nOTT   = One-way Trip Time\nOTTnp = One-way trip time (NAS to Relay/Proxy)\nOTTpn = One-way trip time (Relay/Proxy to NAS)\nOTTps = One-way trip time (Relay/Proxy to Server)\nOTTsp = One-way trip time (Server to Relay/Proxy)\nTdA   = Delayed ACK timer\nTpr   = Relay/Proxy request processing time\nTpR   = Relay/Proxy reply processing time\nTsr   = Server request processing time",
       "ja": "",
-      "raw": true
+      "merged_paragraphs": 7
     },
     {
       "indent": 3,
@@ -1381,39 +1284,10 @@
     },
     {
       "indent": 3,
-      "text": "Time            NAS             Re-direct       Server\n------          ---             ---------       ------",
+      "text": "Time            NAS             Re-direct       Server\n------          ---             ---------       ------\n\n0               Request\n                ------->\nOTTnp + Tpr                     Redirect/ACK\n                                <-------\n\nOTTnp + Tpr +   Request\nOTTpn + Tnr     ------->\n\nOTTnp + OTTpn +\nTpr + Tsr +                                     Reply/ACK\nOTTns                                           <-------\n\nOTTnp + OTTpn +\nOTTns + OTTsn +\nTpr + Tsr +      Delayed ACK\nTdA              ------->\n\nKey\n---\nOTT   = One-way Trip Time\nOTTnp = One-way trip time (NAS to Re-direct)\nOTTpn = One-way trip time (Re-direct to NAS)\nOTTns = One-way trip time (NAS to Server)\nOTTsn = One-way trip time (Server to NAS)\nTdA   = Delayed ACK timer\nTpr   = Re-direct processing time\nTnr   = NAS re-direct processing time\nTsr   = Server request processing time",
       "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "0               Request\n                ------->\nOTTnp + Tpr                     Redirect/ACK\n                                <-------",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "OTTnp + Tpr +   Request\nOTTpn + Tnr     ------->",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "OTTnp + OTTpn +\nTpr + Tsr +                                     Reply/ACK\nOTTns                                           <-------",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "OTTnp + OTTpn +\nOTTns + OTTsn +\nTpr + Tsr +      Delayed ACK\nTdA              ------->",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "Key\n---\nOTT   = One-way Trip Time\nOTTnp = One-way trip time (NAS to Re-direct)\nOTTpn = One-way trip time (Re-direct to NAS)\nOTTns = One-way trip time (NAS to Server)\nOTTsn = One-way trip time (Server to NAS)\nTdA   = Delayed ACK timer\nTpr   = Re-direct processing time\nTnr   = NAS re-direct processing time\nTsr   = Server request processing time",
       "ja": "",
-      "raw": true
+      "merged_paragraphs": 5
     },
     {
       "indent": 0,
@@ -1438,51 +1312,10 @@
     },
     {
       "indent": 3,
-      "text": "Time            NAS             Proxy           Server\n------          ---             -----           ------",
+      "text": "Time            NAS             Proxy           Server\n------          ---             -----           ------\n\n0               Request\n                ------->\nOTTnp + TpR                     Reply/ACK\n                                <-------\n\nOTTnp + Tpr                     Request\n                                ------->\n\nOTTnp + OTTph +                                 Reply/ACK\nTpr + Tsr                                       <-------\n\nOTTnp + OTTph +\nTpr + Tsr +                     Reply\nOTThp + TpR                     <-------\n\nOTTnp + OTTph +\nTpr + Tsr +                     Delayed ACK\nOTThp + TdA                     ------->\n\nOTTnp + OTTph +\nOTThp + OTTpn +\nTpr + Tsr +      Delayed ACK\nTpR + TdA        ------->\n\nKey\n---\nOTT   = One-way Trip Time\nOTTnp = One-way trip time (NAS to Proxy)\nOTTpn = One-way trip time (Proxy to NAS)\nOTTph = One-way trip time (Proxy to Home server)\nOTThp = One-way trip time (Home Server to Proxy)\nTdA   = Delayed ACK timer\nTpr   = Proxy request processing time\nTpR   = Proxy reply processing time\nTsr   = Server request processing time",
       "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "0               Request\n                ------->\nOTTnp + TpR                     Reply/ACK\n                                <-------",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "OTTnp + Tpr                     Request\n                                ------->",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "OTTnp + OTTph +                                 Reply/ACK\nTpr + Tsr                                       <-------",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "OTTnp + OTTph +\nTpr + Tsr +                     Reply\nOTThp + TpR                     <-------",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "OTTnp + OTTph +\nTpr + Tsr +                     Delayed ACK\nOTThp + TdA                     ------->",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "OTTnp + OTTph +\nOTThp + OTTpn +\nTpr + Tsr +      Delayed ACK\nTpR + TdA        ------->",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "Key\n---\nOTT   = One-way Trip Time\nOTTnp = One-way trip time (NAS to Proxy)\nOTTpn = One-way trip time (Proxy to NAS)\nOTTph = One-way trip time (Proxy to Home server)\nOTThp = One-way trip time (Home Server to Proxy)\nTdA   = Delayed ACK timer\nTpr   = Proxy request processing time\nTpR   = Proxy reply processing time\nTsr   = Server request processing time",
       "ja": "",
-      "raw": true
+      "merged_paragraphs": 7
     },
     {
       "indent": 0,
@@ -1502,45 +1335,10 @@
     },
     {
       "indent": 3,
-      "text": "Time            NAS             Proxy           Home Server\n------          ---             -----           -----------",
+      "text": "Time            NAS             Proxy           Home Server\n------          ---             -----           -----------\n\n0               Request\n                ------->\nOTTnp + Tpr                     Request\n                                ------->\n\nOTTnp + OTTph +                                 Reply/ACK\nTpr + Tsr                                       <-------\n\nOTTnp + OTTph +\nTpr + Tsr +                     Reply/ACK\nOTThp + TpR                     <-------\n\nOTTnp + OTTph +\nOTThp + OTTpn +\nTpr + Tsr +      Delayed ACK\nTpR + TdA        ------->\n\nOTTnp + OTTph +\nOTThp + OTTpn +\nTpr + Tsr +                     Delayed ACK\nTpR + TpD                       ------->\n\nKey\n---\nOTT   = One-way Trip Time\nOTTnp = One-way trip time (NAS to Proxy)\nOTTpn = One-way trip time (Proxy to NAS)\nOTTph = One-way trip time (Proxy to Home server)\nOTThp = One-way trip time (Home Server to Proxy)\nTdA   = Delayed ACK timer\nTpr   = Proxy request processing time\nTpR   = Proxy reply processing time\nTsr   = Server request processing time\nTpD   = Proxy delayed ack processing time",
       "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "0               Request\n                ------->\nOTTnp + Tpr                     Request\n                                ------->",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "OTTnp + OTTph +                                 Reply/ACK\nTpr + Tsr                                       <-------",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "OTTnp + OTTph +\nTpr + Tsr +                     Reply/ACK\nOTThp + TpR                     <-------",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "OTTnp + OTTph +\nOTThp + OTTpn +\nTpr + Tsr +      Delayed ACK\nTpR + TdA        ------->",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "OTTnp + OTTph +\nOTThp + OTTpn +\nTpr + Tsr +                     Delayed ACK\nTpR + TpD                       ------->",
-      "raw": true,
-      "ja": ""
-    },
-    {
-      "indent": 3,
-      "text": "Key\n---\nOTT   = One-way Trip Time\nOTTnp = One-way trip time (NAS to Proxy)\nOTTpn = One-way trip time (Proxy to NAS)\nOTTph = One-way trip time (Proxy to Home server)\nOTThp = One-way trip time (Home Server to Proxy)\nTdA   = Delayed ACK timer\nTpr   = Proxy request processing time\nTpR   = Proxy reply processing time\nTsr   = Server request processing time\nTpD   = Proxy delayed ack processing time",
       "ja": "",
-      "raw": true
+      "merged_paragraphs": 6
     },
     {
       "indent": 0,
