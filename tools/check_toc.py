@@ -6,9 +6,12 @@ from collections import Counter, defaultdict
 from html.parser import HTMLParser
 import json
 from pathlib import Path
+import os
 import re
+import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from multiprocessing import Pool
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -131,6 +134,59 @@ def inspect(obj, source=None, apply=False):
     return issues, changes
 
 
+def check_one(task):
+    """1件のRFCを検査し、(番号, 目次の指摘, HTMLの指摘) を返す。"""
+    path, root, source_dir, apply_indent, with_html = task
+    number = int(re.fullmatch(r'rfc(\d+)-trans.json', path.name)[1])
+    raw = path.read_text()
+    obj = json.loads(raw)
+    source_path = source_dir / f'rfc{number}.txt' if source_dir else None
+    source = source_path.read_text() if source_path and source_path.exists() else None
+    issues, changes = inspect(obj, source, apply_indent)
+    if apply_indent and changes:
+        # JSON全体を整形し直さず、変更した目次textフィールドだけを置換する。
+        original = json.loads(raw)
+        for index, paragraph in enumerate(obj['contents']):
+            old = original['contents'][index]['text']
+            new = paragraph['text']
+            if old != new:
+                a, b = json.dumps(old, ensure_ascii=False), json.dumps(new, ensure_ascii=False)
+                if raw.count(a) != 1:
+                    raise ValueError(f'{path}: textフィールドが一意ではありません')
+                raw = raw.replace(a, b, 1)
+        path.write_text(raw)
+    html_path = root / 'html' / f'rfc{number}.html'
+    html_issues = check_html(html_path.read_text()) if with_html and html_path.exists() else []
+    return number, issues, html_issues
+
+
+def changed_html_numbers(root, base):
+    """基準コミットと作業ツリーで内容が異なる html/rfcN.html の番号を返す。"""
+    output = subprocess.run(['git', 'diff', '--name-only', '--no-renames', base, '--', 'html/'],
+                            cwd=root, capture_output=True, text=True, check=True).stdout
+    return {int(m[1]) for m in re.finditer(r'^html/rfc(\d+)\.html$', output, re.MULTILINE)}
+
+
+def read_base_html(root, base, numbers):
+    """基準コミットの html/rfcN.html を git cat-file --batch でまとめて読む。存在しないものは含めない。"""
+    specs = [f'{base}:html/rfc{number}.html' for number in numbers]
+    if not specs:
+        return {}
+    output = subprocess.run(['git', 'cat-file', '--batch'], cwd=root, capture_output=True, check=True,
+                            input=''.join(f'{spec}\n' for spec in specs).encode()).stdout
+    blobs, pos = {}, 0
+    for number in numbers:
+        header_end = output.index(b'\n', pos)
+        header = output[pos:header_end].split()
+        pos = header_end + 1
+        if header[-1] == b'missing':
+            continue
+        size = int(header[2])
+        blobs[number] = output[pos:pos + size].decode('utf-8')
+        pos += size + 1  # 内容の後ろの改行を飛ばす
+    return blobs
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--rfc', nargs='+', type=int)
@@ -177,40 +233,29 @@ def main():
                                    'severity': 'warning', 'error': str(error)})
                 if i % 50 == 0 or i == len(numbers):
                     print(f'Source TXT: {i}/{len(numbers)}', flush=True)
-    for path in paths:
-        number = int(re.fullmatch(r'rfc(\d+)-trans.json', path.name)[1])
-        if args.rfc and number not in args.rfc:
-            continue
-        raw = path.read_text()
-        obj = json.loads(raw)
-        source_path = args.source_dir / f'rfc{number}.txt' if args.source_dir else None
-        source = source_path.read_text() if source_path and source_path.exists() else None
-        issues, changes = inspect(obj, source, args.apply_indent)
-        if args.apply_indent and changes:
-            # JSON全体を整形し直さず、変更した目次textフィールドだけを置換する。
-            original = json.loads(raw)
-            for index, paragraph in enumerate(obj['contents']):
-                old = original['contents'][index]['text']
-                new = paragraph['text']
-                if old != new:
-                    a, b = json.dumps(old, ensure_ascii=False), json.dumps(new, ensure_ascii=False)
-                    if raw.count(a) != 1:
-                        raise ValueError(f'{path}: textフィールドが一意ではありません')
-                    raw = raw.replace(a, b, 1)
-            path.write_text(raw)
-        html_path = args.root / 'html' / f'rfc{number}.html'
-        if args.check_html and html_path.exists():
-            issues += check_html(html_path.read_text())
-        if args.compare_base and args.check_html:
-            import subprocess
-            result = subprocess.run(['git', 'show', f'{args.compare_base}:html/rfc{number}.html'],
-                                    cwd=args.root, capture_output=True, text=True)
-            if result.returncode == 0:
-                old_issues = check_html(result.stdout)
-                before_errors += len(old_issues)
-                before_keys.update(json.dumps({'rfc': number, **issue}, sort_keys=True)
-                                   for issue in old_issues)
-        report.extend({'rfc': number, **issue} for issue in issues)
+    tasks = [(path, args.root, args.source_dir, args.apply_indent, args.check_html) for path in paths]
+    if len(tasks) >= 8 and (os.cpu_count() or 1) > 1:
+        with Pool() as pool:
+            results = pool.map(check_one, tasks, chunksize=16)
+    else:
+        results = [check_one(task) for task in tasks]
+    for number, issues, html_issues in results:
+        report.extend({'rfc': number, **issue} for issue in issues + html_issues)
+    if args.compare_base:
+        # HTMLが基準コミットから変わっていないRFCは、変更前のエラーも現在と同じになる。
+        # 変わったRFCだけ基準コミットの版を1回の git cat-file でまとめて読み、検査し直す。
+        numbers = [number for number, _, _ in results]
+        changed = changed_html_numbers(args.root, args.compare_base) & set(numbers)
+        old_html = read_base_html(args.root, args.compare_base, sorted(changed))
+        for number, _, html_issues in results:
+            if number in changed:
+                html = old_html.get(number)
+                old_issues = check_html(html) if html is not None else []
+            else:
+                old_issues = html_issues
+            before_errors += len(old_issues)
+            before_keys.update(json.dumps({'rfc': number, **issue}, sort_keys=True)
+                               for issue in old_issues)
     counts = Counter(x['kind'] for x in report)
     result = {'counts': dict(sorted(counts.items())), 'issues': report}
     if args.output:

@@ -20,10 +20,12 @@ jobs:
 
     # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
-      # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
+      # 履歴全体 (約5GB) の blob を取得するとチェックアウトだけで数分かかる。
+      # 過去のコミットはツリーだけを取得し (blob:none)、blob は作業ツリーの分だけを取得する。
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          filter: blob:none
 
       # Python環境をセットアップ
       - name: Set up Python 3.12
@@ -49,10 +51,23 @@ jobs:
         run: python tools/check_untranslated.py --check-guidance --format json > /tmp/untranslated.json
 
       # 全RFCの実HTMLを確認。既存の警告は保持し、新しいリンク破損を止める。
+      # 基準コミットと比べるのは変更されたHTMLだけなので、その旧版の blob を1回の fetch でまとめて取得しておく。
+      # (部分クローンでは、取得していない blob を git が1件ずつ取りに行くため遅い)
       - name: Check TOC links for regressions
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha || 'HEAD^' }}
-        run: python tools/check_toc.py --check-html --compare-base "$BASE_REF" --output /tmp/toc-check.json
+        run: |
+          set -e
+          git diff --name-only --no-renames "$BASE_REF" HEAD -- html/ > /tmp/html-changed.txt
+          echo "変更されたHTML: $(wc -l < /tmp/html-changed.txt) 件"
+          if [ -s /tmp/html-changed.txt ]; then
+            xargs -a /tmp/html-changed.txt git ls-tree "$BASE_REF" -- | awk '{print $3}' > /tmp/html-base-blobs.txt
+          fi
+          if [ -s /tmp/html-base-blobs.txt ]; then
+            git -c fetch.negotiationAlgorithm=noop fetch -q origin --no-tags --no-write-fetch-head \
+              --recurse-submodules=no --filter=blob:none --stdin < /tmp/html-base-blobs.txt
+          fi
+          python tools/check_toc.py --check-html --compare-base "$BASE_REF" --output /tmp/toc-check.json
 
   # 翻訳品質linter。
   # 既存データには大量の未修正欠陥があるため（tools/QUALITY_BASELINE.md 参照）、
