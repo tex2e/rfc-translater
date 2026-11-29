@@ -22,7 +22,8 @@ MARKUP = re.compile(rf'<(?:/?(?:{TAGS})(?=[\s/>])|!doctype\s+html\b)', re.I)
 def inspect(obj):
     findings = []
     for i, paragraph in enumerate(obj['contents']):
-        if paragraph.get('raw') or paragraph.get('section_title'):
+        # mono はコードや表を原文のまま残し、コメントやセルだけを訳した図表なので対象外
+        if paragraph.get('raw') or paragraph.get('mono') or paragraph.get('section_title'):
             continue
         text = paragraph['text']
         if not MARKUP.search(text):
