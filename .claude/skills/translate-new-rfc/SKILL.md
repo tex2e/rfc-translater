@@ -34,7 +34,7 @@ git ls-remote --heads origin 'claude/translate-rfc*'  # 翻訳済みでPRが未�
 
 - 未翻訳の一覧から、`claude/translate-rfcN` というブランチがすでにリモートにある番号を除きます（PRがマージ待ちのRFCを重複して翻訳しないため）。
 - 残った中で最も番号の小さいRFCを対象 `N` とします。
-- 対象がなければ「翻訳対象なし」と報告して終了します。ブランチもPRも作りません。
+- 対象がなければ、翻訳はせずに「12. 翻訳対象がないときの状態の更新」だけを行って終了します。
 
 対象が決まったら、作業ブランチを作成します。
 
@@ -139,17 +139,20 @@ python3 main.py --rfc N --summary-check
 
 ```sh
 python3 main.py --rfc N --make   # 対訳HTML
-python3 main.py --fetch-status   # 廃止・更新の関係、WG、発行年月の一覧
+python3 main.py --fetch-status   # 廃止・更新の関係、WG、発行年月、Errata の一覧と内容
 python3 main.py --make-all       # 全ページとトップページ（他ページからのリンク先を更新）
 python3 -m unittest discover -s tests -p "test_*.py"
 ```
 
-`html/rfcN.html` が生成されたこと、`git status` に意図しない変更（翻訳対象と無関係な `data/` の変更など）がないことを確認します。
+`html/rfcN.html` が生成されたこと、`git status` に意図しない変更がないことを確認します。
+- `--fetch-status` は、翻訳対象以外のRFCの `data/<帯>/rfcNXXX-errata.json` も追加・更新・削除します。これは意図した変更です。
+- それ以外の `data/` の変更（翻訳対象と無関係な `-trans.json` など）は意図しない変更です。
 
 ## 10. コミットとPR
 
 ```sh
 git add data/<帯>/rfcN-trans.json data/<帯>/rfcN-summary.json html/
+git add -A -- ':(glob)data/*/rfc*-errata.json'   # Errata の内容（削除されたファイルも含む）
 git commit -m "翻訳: RFC N を追加"
 git push -u origin claude/translate-rfcN
 ```
@@ -200,3 +203,20 @@ PRを作成する手段がないときは、pushしたブランチ名を報告�
 ## 11. 報告
 
 翻訳したRFC、PRのURL、lintの結果、人が確認したほうがよい箇所を簡潔に報告します。
+
+## 12. 翻訳対象がないときの状態の更新
+
+翻訳対象がない回も、廃止・更新の関係と Errata を最新にします。
+
+```sh
+git switch -c claude/update-status-$(date +%Y%m%d) origin/main
+python3 main.py --fetch-status
+python3 main.py --make-all
+python3 -m unittest discover -s tests -p "test_*.py"
+git add html/
+git add -A -- ':(glob)data/*/rfc*-errata.json'
+```
+
+- `git diff --cached --quiet` で差分がなければ、ブランチを作っただけで終了します（pushもPRもしません）。
+- 差分があれば `git commit -m "状態の更新: 廃止・更新の関係と Errata"` でコミットし、pushして `main` 向けのPRを作ります。PRの本文には、変更されたファイルの数と、新しく Errata が報告されたRFC（`html/data-rfc-errata/` の差分から読み取れるもの）を書きます。
+- 報告は「翻訳対象なし」と、PRのURL（作らなかったときはその旨）です。
