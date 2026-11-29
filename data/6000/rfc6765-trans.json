@@ -303,8 +303,8 @@
     {
       "indent": 3,
       "text": "// Go over all GBS ports in the CO device\nFOREACH gbs[i] IN CO_device\n{ // Perform discovery and auto-assignment on GBS ports\n  // with room for more channels.\n  IF ( gbs[i].NumBCEs < gbs[i].BondCapacity )\n  { // Assign a unique 6-octet local discovery code to the GBS,\n    // e.g., MAC address of the associated port or some other\n    // unique number specifically allocated for this purpose.\n    dc = gbs[i].DiscoveryCode = MAC[i];\n    // Go over all disconnected channels, which can\n    // potentially be connected to the GBS.\n    FOREACH bce[j] IN ifCapStackTable[gbs[i]] AND\n                   NOT IN ifStackTable[gbs[i]]  // not connected\n    { // Try to grab the Remote Terminal device (RT) by writing the\n      // value of the local 6-byte discovery code to the remote\n      // discovery code register (via a handshake mechanism).\n      // This operation is an atomic Set-if-Clear action; i.e., it\n      // would succeed only if the remote discovery register was\n      // zero.  Read the remote discovery code register via a Get\n      // operation to see if the RT, attached via the BCE,\n      // is indeed marked as being the CO_device peer.\n      bce[j].RemoteDiscoveryCode = dc;          // Set-if-Clear\n      r = bce[j].RemoteDiscoveryCode;           // Get\n      IF ( r == dc AND gbs[i].NumBCEs < gbs[i].BondCapacity )\n      { // RT connected via BCE[j] is/was a peer\n        // for GBS[i], and there is room for another BCE in the\n        // GBS[i] aggregation group (max. Bonding capacity is\n        // not reached yet).\n        // Connect this BCE to the GBS (via the ifStackTable; the\n        // ifInvStackTable, which is the inverse of the ifStackTable,\n        // is updated automatically; i.e., gbs[i] is auto-added\n        // to ifInvStackTable[bce[j]]).\n        ADD bce[j] TO ifStackTable[gbs[i]];\n        gbs[i].NumBCEs = gbs[i].NumBCEs + 1;\n        // Discover all other disconnected BCEs\n        // attached to the same RT and connect them to\n        // the GBS, provided there is enough room for more BCEs.\n        FOREACH bce[k] IN ifCapStackTable[gbs[i]] and\n                       NOT IN ifStackTable[gbs[i]]\n        { // Get the remote discovery code from the BCE to see if\n          // it belongs to a connected RT \"grabbed\" by\n          // the CO_device.\n          r = bce[k].RemoteDiscoveryCode;\n          IF ( r == dc AND gbs[i].NumBCEs < gbs[i].BondCapacity )\n          { // Physically connect the BCE to the GBS.\n            // (gbs[i] is auto-added TO ifInvStackTable[bce[k]]).\n            ADD bce[k] TO ifStackTable[gbs[i]];\n            gbs[i].NumBCEs = gbs[i].NumBCEs + 1;\n          }\n        }\n      }\n      // At this point we have discovered all local BCEs that\n      // are physically connected to the same RT and\n      // connected them to GBS[i].  Go to the next GBS.\n      BREAK;\n    }\n  }\n}",
-      "raw": true,
-      "ja": ""
+      "ja": "// CO デバイス内のすべての GBS ポートを巡回する\nFOREACH gbs[i] IN CO_device\n{ // チャネルに余裕のあるGBSポートで\n  // 探索と自動割り当てを実行します。\n  IF ( gbs[i].NumBCEs < gbs[i].BondCapacity )\n  { // GBS に、一意の6オクテットのローカル検出コードを割り当てます。\n    // 例えば、関連付けられたポートの MAC アドレスや、この目的のために\n    // 特別に割り当てた他の一意の番号です。\n    dc = gbs[i].DiscoveryCode = MAC[i];\n    // GBS に接続される可能性のある、切断されている\n    // すべてのチャネルを巡回する。\n    FOREACH bce[j] IN ifCapStackTable[gbs[i]] AND\n                   NOT IN ifStackTable[gbs[i]]  // 接続されていません\n    { // ローカルの6バイトのディスカバリコードを、リモートの\n      // ディスカバリコードレジスタに（ハンドシェイク機構を介して）書き込むことで、\n      // リモート端末デバイス (RT) の取得を試みます。\n      // この操作は、Set-if-Clearのアトミックな動作です。すなわち、\n      // リモートのディスカバリレジスタがゼロの場合にのみ成功します。\n      // Get操作でリモートのディスカバリコードレジスタを読み出し、\n      // BCEを介して接続されたRTが、\n      // 実際にCO_deviceピアとしてマークされているかどうかを確認します。\n      bce[j].RemoteDiscoveryCode = dc;          // Set-if-Clear\n      r = bce[j].RemoteDiscoveryCode;           // Get\n      IF ( r == dc AND gbs[i].NumBCEs < gbs[i].BondCapacity )\n      { // BCE[j] 経由で接続された RT は GBS[i] のピアであるか、\n        // かつてピアであり、GBS[i] の集約グループにさらに別の BCE を\n        // 入れる余地があります (最大のボンディング容量に\n        // まだ達していません)。\n        // この BCE を (ifStackTable 経由で) GBS に接続します。\n        // ifStackTable の逆である ifInvStackTable は\n        // 自動的に更新されます。すなわち、gbs[i] が\n        // ifInvStackTable[bce[j]] に自動的に追加されます。\n        ADD bce[j] TO ifStackTable[gbs[i]];\n        gbs[i].NumBCEs = gbs[i].NumBCEs + 1;\n        // 同じ RT に接続されている切断状態の他のすべての BCE を\n        // 検出し、BCE を追加する余地が十分にある場合は\n        // それらを GBS に接続します。\n        FOREACH bce[k] IN ifCapStackTable[gbs[i]] and\n                       NOT IN ifStackTable[gbs[i]]\n        { // BCE からリモート検出コードを取得し、それが CO_device に\n          // \"掴まれた\" 接続済み RT に\n          // 属するかどうかを確認する。\n          r = bce[k].RemoteDiscoveryCode;\n          IF ( r == dc AND gbs[i].NumBCEs < gbs[i].BondCapacity )\n          { // BCE を GBS に物理的に接続します。\n            // (gbs[i] は ifInvStackTable[bce[k]] に自動的に追加されます)。\n            ADD bce[k] TO ifStackTable[gbs[i]];\n            gbs[i].NumBCEs = gbs[i].NumBCEs + 1;\n          }\n        }\n      }\n      // この時点で、同じRTに物理的に接続されている\n      // すべてのローカルBCEを検出し、\n      // GBS[i]に接続しました。次のGBSに進みます。\n      BREAK;\n    }\n  }\n}",
+      "mono": true
     },
     {
       "indent": 3,
@@ -376,8 +376,8 @@
     {
       "indent": 3,
       "text": "+---------------+---------------------------------------------------+\n| IF-MIB Object | G.Bond Interpretation                             |\n+---------------+---------------------------------------------------+\n| ifIndex       | Interface index.  Note that each BCE and each GBS |\n|               | in the G.Bond PHY MUST have a unique index, as    |\n|               | there are some GBS- and BCE-specific attributes   |\n|               | accessible only on the GBS or BCE level.          |\n+---------------+---------------------------------------------------+\n| ifType        | g9981(263), g9982(264), or g9983(265) for the     |\n|               | ATM, Ethernet, or TDIM GBS, respectively;         |\n|               | shdsl(169) for the G.SHDSL BCE, vdsl(97) for the  |\n|               | VDSL BCE, etc.                                    |\n+---------------+---------------------------------------------------+\n| ifSpeed       | Operating data rate for the BCE.  For the GBS, it |\n|               | is the sum of the current operating data rates of |\n|               | all BCEs in the aggregation group, without the    |\n|               | encapsulation overhead and G.Bond overhead, but   |\n|               | accounting for Inter-Frame Gaps (IFG).  When a    |\n|               | GBS or a BCE is operating in an asymmetrical      |\n|               | fashion (the upstream data rate differs from the  |\n|               | downstream one), the lowest of the values is      |\n|               | shown.                                            |\n+---------------+---------------------------------------------------+\n| ifAdminStatus | Setting this object to 'up' instructs a           |\n|               | particular GBS (with all BCEs connected to it) or |\n|               | a BCE to start the initialization process.        |\n+---------------+---------------------------------------------------+\n| ifOperStatus  | A relevant *Status object from a particular line  |\n|               | MIB supplements the value of ifOperStatus for     |\n|               | BCEs.  gBondPortStatFltStatus supplements the     |\n|               | value of ifOperStatus for a GBS.  Note that both  |\n|               | relevant objects shall be inspected to determine  |\n|               | the real operational status of a BCE/GBS port,    |\n|               | e.g., a GBS port may be operationally 'up' with   |\n|               | gBondPortStatFltStatus indicating lowRate(4)      |\n|               | fault condition, or 'down' with no gBond faults.  |\n+---------------+---------------------------------------------------+",
-      "raw": true,
-      "ja": ""
+      "ja": "+---------------+---------------------------------------------------+\n| IF-MIB オブジェクト | G.Bond の解釈 |\n+---------------+---------------------------------------------------+\n| ifIndex       | インターフェースインデックス。G.Bond PHY 内の各 BCE と各 GBS は、GBS または BCE のレベルでのみアクセスできる GBS 固有・BCE 固有の属性があるため、一意のインデックスを持たなければなりません (MUST)。 |\n|               | |\n|               | |\n|               | |\n+---------------+---------------------------------------------------+\n| ifType        | ATM、Ethernet、TDIM GBS にはそれぞれ g9981(263)、g9982(264)、g9983(265)、G.SHDSL BCE には shdsl(169)、VDSL BCE には vdsl(97) など。 |\n|               | |\n|               | |\n|               | |\n+---------------+---------------------------------------------------+\n| ifSpeed       | BCE の動作データレート。GBS の場合、これはアグリゲーショングループ内のすべての BCE の現在の動作データレートの合計であり、カプセル化オーバーヘッドと G.Bond オーバーヘッドは含みませんが、フレーム間ギャップ (IFG) は考慮します。GBS または BCE が非対称に動作している場合 (上りデータレートと下りデータレートが異なる場合)、低い方の値が示されます。 |\n|               | |\n|               | |\n|               | |\n|               | |\n|               | |\n|               | |\n|               | |\n|               | |\n+---------------+---------------------------------------------------+\n| ifAdminStatus | このオブジェクトを 'up' に設定すると、特定の GBS (接続されているすべての BCE を含む) または BCE が初期化処理を開始します。 |\n|               | |\n|               | |\n+---------------+---------------------------------------------------+\n| ifOperStatus  | 特定の回線 MIB の関連する *Status オブジェクトが、BCE の ifOperStatus の値を補足します。gBondPortStatFltStatus は、GBS の ifOperStatus の値を補足します。BCE/GBS ポートの実際の運用状態を判断するには、関連する両方のオブジェクトを調べる必要があることに注意してください。例えば、GBS ポートは、gBondPortStatFltStatus が lowRate(4) 障害状態を示していても運用上 'up' であることがあり、gBond 障害がなくても 'down' であることがあります。 |\n|               | |\n|               | |\n|               | |\n|               | |\n|               | |\n|               | |\n|               | |\n|               | |\n+---------------+---------------------------------------------------+",
+      "mono": true
     },
     {
       "indent": 13,
@@ -514,14 +514,14 @@
     {
       "indent": 1,
       "text": "+--------------------------------+------------------------------------+\n| G.Bond Managed Object          | Corresponding SNMP Object          |\n+--------------------------------+------------------------------------+\n| oBondingGroup - Basic Package  |                                    |\n| (Mandatory)                    |                                    |\n+--------------------------------+------------------------------------+\n| aGroupID                       | ifIndex (IF-MIB)                   |\n+--------------------------------+------------------------------------+\n| aGroupBondSchemesSupported     | gBondPortCapSchemesSupported       |\n+--------------------------------+------------------------------------+\n| aGroupPeerBondSchemesSupported | gBondPortCapPeerSchemesSupported   |\n+--------------------------------+------------------------------------+\n| aGroupAdminBondScheme          | gBondPortConfAdminScheme           |\n+--------------------------------+------------------------------------+\n| aGroupPeerAdminBondScheme      | gBondPortConfPeerAdminScheme       |\n+--------------------------------+------------------------------------+\n| aGroupOperBondScheme           | gBondPortStatOperScheme            |\n+--------------------------------+------------------------------------+\n| aGroupPeerOperBondScheme       | gBondPortStatPeerOperScheme        |\n+--------------------------------+------------------------------------+\n| aGroupEnd                      | gBondPortStatSide                  |\n+--------------------------------+------------------------------------+\n| aGroupOperState                | ifOperStatus (IF-MIB)              |\n+--------------------------------+------------------------------------+\n| aGroupAdminState               | ifAdminStatus (IF-MIB)             |\n+--------------------------------+------------------------------------+\n| aGroupStatus                   | gBondPortStatFltStatus             |\n+--------------------------------+------------------------------------+\n| aGroupCapacity                 | gBondPortCapCapacity               |\n+--------------------------------+------------------------------------+\n| aGroupPeerCapacity             | gBondPortCapPeerCapacity           |\n+--------------------------------+------------------------------------+\n| aGroupNumChannels              | gBondPortStatNumBCEs               |\n+--------------------------------+------------------------------------+\n| aGroupName                     | ifName (IF-MIB)                    |\n+--------------------------------+------------------------------------+\n| aGroupDiscoveryCode            | gBondPortConfDiscoveryCode         |\n+--------------------------------+------------------------------------+\n| aGroupUpRate                   | gBondPortStatUpDataRate            |\n+--------------------------------+------------------------------------+\n| aGroupDownRate                 | gBondPortStatDnDataRate            |\n+--------------------------------+------------------------------------+\n| aGroupTargetUpRate             | gBondPortConfTargetUpDataRate      |\n+--------------------------------+------------------------------------+\n| aGroupTargetDownRate           | gBondPortConfTargetDnDataRate      |\n+--------------------------------+------------------------------------+\n| aGroupThreshLowUpRate          | gBondPortConfThreshLowUpRate       |\n+--------------------------------+------------------------------------+",
-      "raw": true,
-      "ja": ""
+      "ja": "+--------------------------------+------------------------------------+\n| G.Bond 管理オブジェクト | 対応する SNMP オブジェクト |\n+--------------------------------+------------------------------------+\n| oBondingGroup - Basic Package  |                                    |\n| (必須) |                                    |\n+--------------------------------+------------------------------------+\n| aGroupID                       | ifIndex (IF-MIB)                   |\n+--------------------------------+------------------------------------+\n| aGroupBondSchemesSupported     | gBondPortCapSchemesSupported       |\n+--------------------------------+------------------------------------+\n| aGroupPeerBondSchemesSupported | gBondPortCapPeerSchemesSupported   |\n+--------------------------------+------------------------------------+\n| aGroupAdminBondScheme          | gBondPortConfAdminScheme           |\n+--------------------------------+------------------------------------+\n| aGroupPeerAdminBondScheme      | gBondPortConfPeerAdminScheme       |\n+--------------------------------+------------------------------------+\n| aGroupOperBondScheme           | gBondPortStatOperScheme            |\n+--------------------------------+------------------------------------+\n| aGroupPeerOperBondScheme       | gBondPortStatPeerOperScheme        |\n+--------------------------------+------------------------------------+\n| aGroupEnd                      | gBondPortStatSide                  |\n+--------------------------------+------------------------------------+\n| aGroupOperState                | ifOperStatus (IF-MIB)              |\n+--------------------------------+------------------------------------+\n| aGroupAdminState               | ifAdminStatus (IF-MIB)             |\n+--------------------------------+------------------------------------+\n| aGroupStatus                   | gBondPortStatFltStatus             |\n+--------------------------------+------------------------------------+\n| aGroupCapacity                 | gBondPortCapCapacity               |\n+--------------------------------+------------------------------------+\n| aGroupPeerCapacity             | gBondPortCapPeerCapacity           |\n+--------------------------------+------------------------------------+\n| aGroupNumChannels              | gBondPortStatNumBCEs               |\n+--------------------------------+------------------------------------+\n| aGroupName                     | ifName (IF-MIB)                    |\n+--------------------------------+------------------------------------+\n| aGroupDiscoveryCode            | gBondPortConfDiscoveryCode         |\n+--------------------------------+------------------------------------+\n| aGroupUpRate                   | gBondPortStatUpDataRate            |\n+--------------------------------+------------------------------------+\n| aGroupDownRate                 | gBondPortStatDnDataRate            |\n+--------------------------------+------------------------------------+\n| aGroupTargetUpRate             | gBondPortConfTargetUpDataRate      |\n+--------------------------------+------------------------------------+\n| aGroupTargetDownRate           | gBondPortConfTargetDnDataRate      |\n+--------------------------------+------------------------------------+\n| aGroupThreshLowUpRate          | gBondPortConfThreshLowUpRate       |\n+--------------------------------+------------------------------------+",
+      "mono": true
     },
     {
       "indent": 1,
       "text": "+--------------------------------+------------------------------------+\n| aGroupThreshLowDownRate        | gBondPortConfThreshLowDnRate       |\n+--------------------------------+------------------------------------+\n| aGroupLowRateCrossingEnable    | gBondPortConfLowRateCrossingEnable |\n+--------------------------------+------------------------------------+\n| nGroupLowUpRateCrossing        | gBondLowUpRateCrossing             |\n+--------------------------------+------------------------------------+\n| nGroupLowDownRateCrossing      | gBondLowDnRateCrossing             |\n+--------------------------------+------------------------------------+\n| aGroupLinkUpDownEnable         | ifLinkUpDownTrapEnable (IF-MIB)    |\n+--------------------------------+------------------------------------+\n| nGroupLinkUp                   | linkUp (IF-MIB)                    |\n+--------------------------------+------------------------------------+\n| nGroupLinkDown                 | linkDown (IF-MIB)                  |\n+--------------------------------+------------------------------------+\n| oBondingGroup - PM Package     |                                    |\n| (Optional)                     |                                    |\n+--------------------------------+------------------------------------+\n| aGroupPerfES                   | gBondPortPmCurES                   |\n+--------------------------------+------------------------------------+\n| aGroupPerfSES                  | gBondPortPmCurSES                  |\n+--------------------------------+------------------------------------+\n| aGroupPerfUAS                  | gBondPortPmCurUAS                  |\n+--------------------------------+------------------------------------+\n| aGroupPerf15MinValidIntervals  | gBondPortPmCur15MinValidIntervals  |\n+--------------------------------+------------------------------------+\n| aGroupPerf15MinInvalidIntervals| gBondPortPmCur15MinInvalidIntervals|\n+--------------------------------+------------------------------------+\n| aGroupPerfCurr15MinTimeElapsed | gBondPortPmCur15MinTimeElapsed     |\n+--------------------------------+------------------------------------+\n| aGroupPerfCurr15MinES          | gBondPortPmCur15MinES              |\n+--------------------------------+------------------------------------+\n| aGroupPerfCurr15MinSES         | gBondPortPmCur15MinSES             |\n+--------------------------------+------------------------------------+\n| aGroupPerfCurr15MinUAS         | gBondPortPmCur15MinUAS             |\n+--------------------------------+------------------------------------+\n| aGroupPerfTcaEnable            | gBondPortConfPmTcaEnable           |\n+--------------------------------+------------------------------------+\n| aGroupPerfThreshold15MinES     | gBondPortPmTcaProfileThresh15MinES |\n+--------------------------------+------------------------------------+\n| aGroupPerfThreshold15MinSES    | gBondPortPmTcaProfileThresh15MinSES|\n+--------------------------------+------------------------------------+\n| aGroupPerfThreshold15MinUAS    | gBondPortPmTcaProfileThresh15MinUAS|\n+--------------------------------+------------------------------------+\n| nGroupPerfTca15MinES           | gBondPmTca15MinESCrossing          |\n+--------------------------------+------------------------------------+\n| nGroupPerfTca15MinSES          | gBondPmTca15MinSESCrossing         |\n+--------------------------------+------------------------------------+",
-      "raw": true,
-      "ja": ""
+      "ja": "+--------------------------------+------------------------------------+\n| aGroupThreshLowDownRate        | gBondPortConfThreshLowDnRate       |\n+--------------------------------+------------------------------------+\n| aGroupLowRateCrossingEnable    | gBondPortConfLowRateCrossingEnable |\n+--------------------------------+------------------------------------+\n| nGroupLowUpRateCrossing        | gBondLowUpRateCrossing             |\n+--------------------------------+------------------------------------+\n| nGroupLowDownRateCrossing      | gBondLowDnRateCrossing             |\n+--------------------------------+------------------------------------+\n| aGroupLinkUpDownEnable         | ifLinkUpDownTrapEnable (IF-MIB)    |\n+--------------------------------+------------------------------------+\n| nGroupLinkUp                   | linkUp (IF-MIB)                    |\n+--------------------------------+------------------------------------+\n| nGroupLinkDown                 | linkDown (IF-MIB)                  |\n+--------------------------------+------------------------------------+\n| oBondingGroup - PM Package     |                                    |\n| (任意) |                                    |\n+--------------------------------+------------------------------------+\n| aGroupPerfES                   | gBondPortPmCurES                   |\n+--------------------------------+------------------------------------+\n| aGroupPerfSES                  | gBondPortPmCurSES                  |\n+--------------------------------+------------------------------------+\n| aGroupPerfUAS                  | gBondPortPmCurUAS                  |\n+--------------------------------+------------------------------------+\n| aGroupPerf15MinValidIntervals  | gBondPortPmCur15MinValidIntervals  |\n+--------------------------------+------------------------------------+\n| aGroupPerf15MinInvalidIntervals| gBondPortPmCur15MinInvalidIntervals|\n+--------------------------------+------------------------------------+\n| aGroupPerfCurr15MinTimeElapsed | gBondPortPmCur15MinTimeElapsed     |\n+--------------------------------+------------------------------------+\n| aGroupPerfCurr15MinES          | gBondPortPmCur15MinES              |\n+--------------------------------+------------------------------------+\n| aGroupPerfCurr15MinSES         | gBondPortPmCur15MinSES             |\n+--------------------------------+------------------------------------+\n| aGroupPerfCurr15MinUAS         | gBondPortPmCur15MinUAS             |\n+--------------------------------+------------------------------------+\n| aGroupPerfTcaEnable            | gBondPortConfPmTcaEnable           |\n+--------------------------------+------------------------------------+\n| aGroupPerfThreshold15MinES     | gBondPortPmTcaProfileThresh15MinES |\n+--------------------------------+------------------------------------+\n| aGroupPerfThreshold15MinSES    | gBondPortPmTcaProfileThresh15MinSES|\n+--------------------------------+------------------------------------+\n| aGroupPerfThreshold15MinUAS    | gBondPortPmTcaProfileThresh15MinUAS|\n+--------------------------------+------------------------------------+\n| nGroupPerfTca15MinES           | gBondPmTca15MinESCrossing          |\n+--------------------------------+------------------------------------+\n| nGroupPerfTca15MinSES          | gBondPmTca15MinSESCrossing         |\n+--------------------------------+------------------------------------+",
+      "mono": true
     },
     {
       "indent": 1,
@@ -532,8 +532,8 @@
     {
       "indent": 1,
       "text": "+--------------------------------+------------------------------------+\n| aGroupPerf1DayIntervalUAS      | gBondPortPm1DayIntervalUAS         |\n+--------------------------------+------------------------------------+\n| oLine - Basic Package          |                                    |\n| (Mandatory)                    |                                    |\n+--------------------------------+------------------------------------+\n| aLineID                        | ifIndex (IF-MIB)                   |\n+--------------------------------+------------------------------------+\n| aLineType                      | ifType (IF-MIB)                    |\n+--------------------------------+------------------------------------+\n| aLineOperState                 | ifOperStatus (IF-MIB)              |\n+--------------------------------+------------------------------------+\n| aLineStatus                    | *dsl*CurrStatus (*DSL-LINE-MIB)    |\n+--------------------------------+------------------------------------+\n| aLineEnd                       | *dsl*Side (*DSL-LINE-MIB)          |\n+--------------------------------+------------------------------------+\n| aLineAdminState                | ifAdminStatus (IF-MIB)             |\n+--------------------------------+------------------------------------+\n| aLineRemoteDiscoveryCode       | gBondBceConfRemoteDiscoveryCode    |\n+--------------------------------+------------------------------------+\n| aLineUpDownEnable              | ifLinkUpDownTrapEnable (IF-MIB)    |\n+--------------------------------+------------------------------------+\n| nLineUp                        | LinkUp (IF-MIB)                    |\n+--------------------------------+------------------------------------+\n| nLineDown                      | LinkDown (IF-MIB)                  |\n+--------------------------------+------------------------------------+\n| oChannel - Basic Package       |                                    |\n| (Mandatory)                    |                                    |\n+--------------------------------+------------------------------------+\n| aChannelID                     | ifIndex (IF-MIB)                   |\n+--------------------------------+------------------------------------+\n| aChannelGroupID                |                                    |\n+--------------------------------+------------------------------------+\n| aChannelType                   | ifType (IF-MIB)                    |\n+--------------------------------+------------------------------------+\n| aChannelOperState              | ifOperStatus (IF-MIB)              |\n+--------------------------------+------------------------------------+\n| aChannelStatus                 | *dsl*CurrStatus (*DSL-LINE-MIB),   |\n|                                | xdsl2ChStatus*Status               |\n|                                | (VDSL2-LINE-MIB)                   |\n+--------------------------------+------------------------------------+",
-      "raw": true,
-      "ja": ""
+      "ja": "+--------------------------------+------------------------------------+\n| aGroupPerf1DayIntervalUAS      | gBondPortPm1DayIntervalUAS         |\n+--------------------------------+------------------------------------+\n| oLine - Basic Package          |                                    |\n| (必須) |                                    |\n+--------------------------------+------------------------------------+\n| aLineID                        | ifIndex (IF-MIB)                   |\n+--------------------------------+------------------------------------+\n| aLineType                      | ifType (IF-MIB)                    |\n+--------------------------------+------------------------------------+\n| aLineOperState                 | ifOperStatus (IF-MIB)              |\n+--------------------------------+------------------------------------+\n| aLineStatus                    | *dsl*CurrStatus (*DSL-LINE-MIB)    |\n+--------------------------------+------------------------------------+\n| aLineEnd                       | *dsl*Side (*DSL-LINE-MIB)          |\n+--------------------------------+------------------------------------+\n| aLineAdminState                | ifAdminStatus (IF-MIB)             |\n+--------------------------------+------------------------------------+\n| aLineRemoteDiscoveryCode       | gBondBceConfRemoteDiscoveryCode    |\n+--------------------------------+------------------------------------+\n| aLineUpDownEnable              | ifLinkUpDownTrapEnable (IF-MIB)    |\n+--------------------------------+------------------------------------+\n| nLineUp                        | LinkUp (IF-MIB)                    |\n+--------------------------------+------------------------------------+\n| nLineDown                      | LinkDown (IF-MIB)                  |\n+--------------------------------+------------------------------------+\n| oChannel - Basic Package       |                                    |\n| (必須) |                                    |\n+--------------------------------+------------------------------------+\n| aChannelID                     | ifIndex (IF-MIB)                   |\n+--------------------------------+------------------------------------+\n| aChannelGroupID                |                                    |\n+--------------------------------+------------------------------------+\n| aChannelType                   | ifType (IF-MIB)                    |\n+--------------------------------+------------------------------------+\n| aChannelOperState              | ifOperStatus (IF-MIB)              |\n+--------------------------------+------------------------------------+\n| aChannelStatus                 | *dsl*CurrStatus (*DSL-LINE-MIB),   |\n|                                | xdsl2ChStatus*Status               |\n|                                | (VDSL2-LINE-MIB)                   |\n+--------------------------------+------------------------------------+",
+      "mono": true
     },
     {
       "indent": 17,
@@ -668,8 +668,8 @@
     {
       "indent": 3,
       "text": "-- Sections of the module\n-- Structured as recommended by RFC 4181, Appendix D\ngBondObjects     OBJECT IDENTIFIER ::= { gBondMIB 1 }",
-      "raw": true,
-      "ja": ""
+      "ja": "-- モジュールのセクション\n-- RFC 4181 の付録 D で推奨されている構成\ngBondObjects     OBJECT IDENTIFIER ::= { gBondMIB 1 }",
+      "mono": true
     },
     {
       "indent": 3,
@@ -680,8 +680,8 @@
     {
       "indent": 3,
       "text": "-- Groups in the module",
-      "ja": "",
-      "raw": true
+      "ja": "-- モジュール内のグループ",
+      "mono": true
     },
     {
       "indent": 3,
@@ -710,8 +710,8 @@
     {
       "indent": 3,
       "text": "-- Port Notifications group",
-      "ja": "",
-      "raw": true
+      "ja": "-- ポート通知グループ",
+      "mono": true
     },
     {
       "indent": 3,
@@ -722,8 +722,8 @@
     {
       "indent": 3,
       "text": "gBondLowUpRateCrossing NOTIFICATION-TYPE\n  OBJECTS {\n    -- ifIndex is not needed here, since we are under specific GBS\n    gBondPortStatUpDataRate,\n    gBondPortConfThreshLowUpRate\n  }\n  STATUS      current\n  DESCRIPTION\n    \"This notification indicates that the G.Bond port's upstream\n    data rate has reached/dropped below or exceeded the low\n    upstream rate threshold, specified by\n    gBondPortConfThreshLowUpRate.",
-      "raw": true,
-      "ja": ""
+      "ja": "gBondLowUpRateCrossing NOTIFICATION-TYPE\n  OBJECTS {\n    -- 特定の GBS の配下にあるため、ここでは ifIndex は不要\n    gBondPortStatUpDataRate,\n    gBondPortConfThreshLowUpRate\n  }\n  STATUS      current\n  DESCRIPTION\n    \"This notification indicates that the G.Bond port's upstream\n    data rate has reached/dropped below or exceeded the low\n    upstream rate threshold, specified by\n    gBondPortConfThreshLowUpRate.",
+      "mono": true
     },
     {
       "indent": 7,
@@ -758,8 +758,8 @@
     {
       "indent": 3,
       "text": "gBondLowDnRateCrossing NOTIFICATION-TYPE\n  OBJECTS {\n    -- ifIndex is not needed here, since we are under specific GBS\n    gBondPortStatDnDataRate,\n    gBondPortConfThreshLowDnRate\n  }\n  STATUS      current\n  DESCRIPTION\n    \"This notification indicates that the G.Bond port's downstream\n    data rate has reached/dropped below or exceeded the low\n    downstream rate threshold, specified by\n    gBondPortConfThreshLowDnRate.",
-      "raw": true,
-      "ja": ""
+      "ja": "gBondLowDnRateCrossing NOTIFICATION-TYPE\n  OBJECTS {\n    -- 特定の GBS の配下にあるため、ここでは ifIndex は不要\n    gBondPortStatDnDataRate,\n    gBondPortConfThreshLowDnRate\n  }\n  STATUS      current\n  DESCRIPTION\n    \"This notification indicates that the G.Bond port's downstream\n    data rate has reached/dropped below or exceeded the low\n    downstream rate threshold, specified by\n    gBondPortConfThreshLowDnRate.",
+      "mono": true
     },
     {
       "indent": 7,
@@ -794,8 +794,8 @@
     {
       "indent": 3,
       "text": "gBondPmTca15MinESCrossing NOTIFICATION-TYPE\n  OBJECTS {\n    -- ifIndex is not needed here, since we are under specific GBS\n    gBondPortPmCur15MinES,\n    gBondPortPmTcaProfileThresh15MinES\n  }\n  STATUS      current\n  DESCRIPTION\n    \"This notification indicates that the Errored Seconds threshold,\n    specified by gBondPortPmTcaProfileThresh15MinES, has been\n    reached or exceeded for the GBS port.",
-      "raw": true,
-      "ja": ""
+      "ja": "gBondPmTca15MinESCrossing NOTIFICATION-TYPE\n  OBJECTS {\n    -- 特定の GBS の配下にあるため、ここでは ifIndex は不要\n    gBondPortPmCur15MinES,\n    gBondPortPmTcaProfileThresh15MinES\n  }\n  STATUS      current\n  DESCRIPTION\n    \"This notification indicates that the Errored Seconds threshold,\n    specified by gBondPortPmTcaProfileThresh15MinES, has been\n    reached or exceeded for the GBS port.",
+      "mono": true
     },
     {
       "indent": 7,
@@ -812,8 +812,8 @@
     {
       "indent": 3,
       "text": "gBondPmTca15MinSESCrossing NOTIFICATION-TYPE\n  OBJECTS {\n    -- ifIndex is not needed here, since we are under specific GBS\n    gBondPortPmCur15MinSES,\n    gBondPortPmTcaProfileThresh15MinSES\n  }\n  STATUS      current\n  DESCRIPTION\n    \"This notification indicates that the Severely Errored Seconds\n    threshold, specified by gBondPortPmTcaProfileThresh15MinSES,\n    has been reached or exceeded for the GBS port.",
-      "raw": true,
-      "ja": ""
+      "ja": "gBondPmTca15MinSESCrossing NOTIFICATION-TYPE\n  OBJECTS {\n    -- 特定の GBS の配下にあるため、ここでは ifIndex は不要\n    gBondPortPmCur15MinSES,\n    gBondPortPmTcaProfileThresh15MinSES\n  }\n  STATUS      current\n  DESCRIPTION\n    \"This notification indicates that the Severely Errored Seconds\n    threshold, specified by gBondPortPmTcaProfileThresh15MinSES,\n    has been reached or exceeded for the GBS port.",
+      "mono": true
     },
     {
       "indent": 7,
@@ -830,8 +830,8 @@
     {
       "indent": 3,
       "text": "gBondPmTca15MinUASCrossing NOTIFICATION-TYPE\n  OBJECTS {\n    -- ifIndex is not needed here, since we are under specific GBS\n    gBondPortPmCur15MinUAS,\n    gBondPortPmTcaProfileThresh15MinUAS\n  }\n  STATUS      current\n  DESCRIPTION\n    \"This notification indicates that the Unavailable Seconds\n    threshold, specified by gBondPortPmTcaProfileThresh15MinUAS,\n    has been reached or exceeded for the GBS port.",
-      "raw": true,
-      "ja": ""
+      "ja": "gBondPmTca15MinUASCrossing NOTIFICATION-TYPE\n  OBJECTS {\n    -- 特定の GBS の配下にあるため、ここでは ifIndex は不要\n    gBondPortPmCur15MinUAS,\n    gBondPortPmTcaProfileThresh15MinUAS\n  }\n  STATUS      current\n  DESCRIPTION\n    \"This notification indicates that the Unavailable Seconds\n    threshold, specified by gBondPortPmTcaProfileThresh15MinUAS,\n    has been reached or exceeded for the GBS port.",
+      "mono": true
     },
     {
       "indent": 7,
@@ -848,8 +848,8 @@
     {
       "indent": 3,
       "text": "gBondPmTca1DayESCrossing NOTIFICATION-TYPE\n  OBJECTS {\n    -- ifIndex is not needed here, since we are under specific GBS\n    gBondPortPmCur1DayES,\n    gBondPortPmTcaProfileThresh1DayES\n  }\n  STATUS      current\n  DESCRIPTION\n    \"This notification indicates that the Errored Seconds threshold,\n    specified by gBondPortPmTcaProfileThresh1DayES, has been\n    reached or exceeded for the GBS port.",
-      "raw": true,
-      "ja": ""
+      "ja": "gBondPmTca1DayESCrossing NOTIFICATION-TYPE\n  OBJECTS {\n    -- 特定の GBS の配下にあるため、ここでは ifIndex は不要\n    gBondPortPmCur1DayES,\n    gBondPortPmTcaProfileThresh1DayES\n  }\n  STATUS      current\n  DESCRIPTION\n    \"This notification indicates that the Errored Seconds threshold,\n    specified by gBondPortPmTcaProfileThresh1DayES, has been\n    reached or exceeded for the GBS port.",
+      "mono": true
     },
     {
       "indent": 7,
@@ -866,8 +866,8 @@
     {
       "indent": 3,
       "text": "gBondPmTca1DaySESCrossing NOTIFICATION-TYPE\n  OBJECTS {\n    -- ifIndex is not needed here, since we are under specific GBS\n    gBondPortPmCur1DaySES,\n    gBondPortPmTcaProfileThresh1DaySES\n  }\n  STATUS      current\n  DESCRIPTION\n    \"This notification indicates that the Severely Errored Seconds\n    threshold, specified by gBondPortPmTcaProfileThresh1DaySES,\n    has been reached or exceeded for the GBS port.",
-      "raw": true,
-      "ja": ""
+      "ja": "gBondPmTca1DaySESCrossing NOTIFICATION-TYPE\n  OBJECTS {\n    -- 特定の GBS の配下にあるため、ここでは ifIndex は不要\n    gBondPortPmCur1DaySES,\n    gBondPortPmTcaProfileThresh1DaySES\n  }\n  STATUS      current\n  DESCRIPTION\n    \"This notification indicates that the Severely Errored Seconds\n    threshold, specified by gBondPortPmTcaProfileThresh1DaySES,\n    has been reached or exceeded for the GBS port.",
+      "mono": true
     },
     {
       "indent": 7,
@@ -884,8 +884,8 @@
     {
       "indent": 3,
       "text": "gBondPmTca1DayUASCrossing NOTIFICATION-TYPE\n  OBJECTS {\n    -- ifIndex is not needed here, since we are under specific GBS\n    gBondPortPmCur1DayUAS,\n    gBondPortPmTcaProfileThresh1DayUAS\n  }\n  STATUS      current\n  DESCRIPTION\n    \"This notification indicates that the Unavailable Seconds\n    threshold, specified by gBondPortPmTcaProfileThresh1DayUAS,\n    has been reached or exceeded for the GBS port.",
-      "raw": true,
-      "ja": ""
+      "ja": "gBondPmTca1DayUASCrossing NOTIFICATION-TYPE\n  OBJECTS {\n    -- 特定の GBS の配下にあるため、ここでは ifIndex は不要\n    gBondPortPmCur1DayUAS,\n    gBondPortPmTcaProfileThresh1DayUAS\n  }\n  STATUS      current\n  DESCRIPTION\n    \"This notification indicates that the Unavailable Seconds\n    threshold, specified by gBondPortPmTcaProfileThresh1DayUAS,\n    has been reached or exceeded for the GBS port.",
+      "mono": true
     },
     {
       "indent": 7,
@@ -1004,8 +1004,8 @@
     {
       "indent": 7,
       "text": "This object is read-write for the -O subtype G.Bond ports.\nIt is irrelevant for the -R subtypes -- attempts to read or\nchange this object for such ports MUST be rejected (in the case\nof SNMP, with the error inconsistentValue).",
-      "ja": "",
-      "raw": true
+      "ja": "This object is read-write for the -O subtype G.Bond ports.\nIt is irrelevant for the -R subtypes -- 読み取りを試みる、または\nchange this object for such ports MUST be rejected (in the case\nof SNMP, with the error inconsistentValue).",
+      "mono": true
     },
     {
       "indent": 7,
@@ -1052,8 +1052,8 @@
     {
       "indent": 7,
       "text": "This object is read-write for the -O subtype G.Bond ports.\nIt is irrelevant for the -R subtypes -- attempts to read or\nchange this object for such ports MUST be rejected (in the case\nof SNMP, with the error inconsistentValue).",
-      "ja": "",
-      "raw": true
+      "ja": "This object is read-write for the -O subtype G.Bond ports.\nIt is irrelevant for the -R subtypes -- 読み取りを試みる、または\nchange this object for such ports MUST be rejected (in the case\nof SNMP, with the error inconsistentValue).",
+      "mono": true
     },
     {
       "indent": 7,
@@ -1076,8 +1076,8 @@
     {
       "indent": 7,
       "text": "This object is read-write for the -O subtype G.Bond ports.\nIt is irrelevant for the -R subtypes -- attempts to read or\nchange this object for such ports MUST be rejected (in the case\nof SNMP, with the error inconsistentValue).",
-      "ja": "",
-      "raw": true
+      "ja": "This object is read-write for the -O subtype G.Bond ports.\nIt is irrelevant for the -R subtypes -- 読み取りを試みる、または\nchange this object for such ports MUST be rejected (in the case\nof SNMP, with the error inconsistentValue).",
+      "mono": true
     },
     {
       "indent": 5,
@@ -1094,8 +1094,8 @@
     {
       "indent": 7,
       "text": "This object is read-write for the -O subtype G.Bond ports.\nIt is irrelevant for the -R subtypes -- attempts to read or\nchange this object for such ports MUST be rejected (in the case\nof SNMP, with the error inconsistentValue).",
-      "ja": "",
-      "raw": true
+      "ja": "This object is read-write for the -O subtype G.Bond ports.\nIt is irrelevant for the -R subtypes -- 読み取りを試みる、または\nchange this object for such ports MUST be rejected (in the case\nof SNMP, with the error inconsistentValue).",
+      "mono": true
     },
     {
       "indent": 5,
@@ -1118,8 +1118,8 @@
     {
       "indent": 7,
       "text": "This object is read-write for the -O subtype G.Bond ports.\nIt is irrelevant for the -R subtypes -- attempts to read or\nchange this object for such ports MUST be rejected (in the case\nof SNMP, with the error inconsistentValue).",
-      "ja": "",
-      "raw": true
+      "ja": "This object is read-write for the -O subtype G.Bond ports.\nIt is irrelevant for the -R subtypes -- 読み取りを試みる、または\nchange this object for such ports MUST be rejected (in the case\nof SNMP, with the error inconsistentValue).",
+      "mono": true
     },
     {
       "indent": 5,
@@ -1376,8 +1376,8 @@
     {
       "indent": 3,
       "text": "-- Performance Monitoring group",
-      "ja": "",
-      "raw": true
+      "ja": "-- パフォーマンス監視グループ",
+      "mono": true
     },
     {
       "indent": 3,
@@ -1622,8 +1622,8 @@
     {
       "indent": 3,
       "text": "-- PM history: 15-min buckets",
-      "ja": "",
-      "raw": true
+      "ja": "-- PM履歴: 15分バケット",
+      "mono": true
     },
     {
       "indent": 3,
@@ -1712,8 +1712,8 @@
     {
       "indent": 3,
       "text": "-- PM history: 1-day buckets",
-      "ja": "",
-      "raw": true
+      "ja": "-- PM履歴: 1日バケット",
+      "mono": true
     },
     {
       "indent": 3,
@@ -1814,8 +1814,8 @@
     {
       "indent": 3,
       "text": "-- Performance Monitoring TCA Configuration profile",
-      "ja": "",
-      "raw": true
+      "ja": "-- パフォーマンス監視TCA設定プロファイル",
+      "mono": true
     },
     {
       "indent": 3,
@@ -2114,8 +2114,8 @@
     {
       "indent": 5,
       "text": "MODULE  -- this module\n  MANDATORY-GROUPS {\n    gBondBasicGroup,\n    gBondTcaConfGroup,\n    gBondTcaNotificationGroup\n  }",
-      "raw": true,
-      "ja": ""
+      "ja": "MODULE  -- このモジュール\n  MANDATORY-GROUPS {\n    gBondBasicGroup,\n    gBondTcaConfGroup,\n    gBondTcaNotificationGroup\n  }",
+      "mono": true
     },
     {
       "indent": 7,

@@ -1369,9 +1369,9 @@ The following pseudocode illustrates how a one-byte look-ahead is sufficient to 
         </p>
       </div>
     </div>
-    <div class="row" id="3-4--Demuxing-p3">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="3-4--Demuxing-p3">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    func exampleCMWTypeDemux(b []byte) CMWType {
      if len(b) == 0 {
        return Unknown
@@ -1390,6 +1390,33 @@ The following pseudocode illustrates how a one-byte look-ahead is sufficient to 
        return JSONCollection
      case 0xa0..0xbb: // CBOR map start values, start of cbor-collection
      case 0xbf:       // ditto
+       return CBORCollection
+     }
+
+     return Unknown
+   }
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   func exampleCMWTypeDemux(b []byte) CMWType {
+     if len(b) == 0 {
+       return Unknown
+     }
+
+     switch b[0] {
+     case 0x82: // 2要素の cbor-record (ind フィールドなし)
+     case 0x83: // 3要素の cbor-record (ind フィールドあり)
+     case 0x9f: // 不定長エンコーディングを使用する cbor-record の開始
+       return CBORRecord
+     case 0xda: // tag-cm-cbor (TN 範囲の CBOR タグ)
+       return CBORTag
+     case 0x5b: // ASCII &#39;[&#39;, json-record の開始
+       return JSONRecord
+     case 0x7b: // ASCII &#39;{&#39;, json-collection の開始
+       return JSONCollection
+     case 0xa0..0xbb: // CBORマップの開始値、cbor-collectionの開始
+     case 0xbf:       //
        return CBORCollection
      }
 
@@ -2281,9 +2308,9 @@ This section contains all the CDDL definitions included in this specification.
         </p>
       </div>
     </div>
-    <div class="row" id="6--Collected-CDDL-p2">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="6--Collected-CDDL-p2">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    start = cmw
 
    cmw = json-cmw / cbor-cmw
@@ -2358,6 +2385,145 @@ This section contains all the CDDL definitions included in this specification.
                                 ; specify a facet name
    restricted-name-chars =/ &#34;+&#34; ; Characters after last plus always
                                 ; specify a structured syntax suffix
+
+   DIGIT     =  %x30-39           ; 0 - 9
+   POS-DIGIT =  %x31-39           ; 1 - 9
+   ALPHA     =  %x41-5A / %x61-7A ; A - Z / a - z
+   SP        =  %x20
+   VCHAR     =  %x21-7E           ; printable ASCII (no SP)
+   &#39;
+
+   signed-cbor-cmw = [
+     protected: bytes .cbor signed-cbor-cmw-protected-hdr
+     unprotected: signed-cbor-cmw-unprotected-hdr
+     payload: bytes .cbor cbor-cmw
+     signature: bytes
+   ]
+
+   signed-cbor-cmw-protected-hdr = {
+     1 =&gt; int                            ; alg
+     3 =&gt; &#34;application/cmw+cbor&#34; / 273   ; cty
+     * cose.label =&gt; cose.values
+   }
+
+   signed-cbor-cmw-unprotected-hdr = {
+     * cose.label =&gt; cose.values
+   }
+
+   cose.label = int / text
+   cose.values = any
+
+
+   signed-json-cmw = jws-flattened-json / jws-compact
+
+   jws-flattened-json = {
+     &#34;protected&#34;: protected
+     ? &#34;header&#34;: unprotected
+     &#34;payload&#34;: payload
+     &#34;signature&#34;: signature
+   }
+
+   jws-compact =
+     (((protected .cat &#34;.&#34;) .cat payload) .cat &#34;.&#34;) .cat signature
+
+   signed-json-cmw-protected-hdr = {
+     &#34;alg&#34;: text
+     &#34;cty&#34;: &#34;application/cmw+json&#34;
+     * text =&gt; text
+   }
+
+   signed-json-cmw-unprotected-hdr = {
+     * text =&gt; text
+   }
+
+   protected = text .b64u (text .json signed-json-cmw-protected-hdr)
+   unprotected = text .b64u (text .json signed-json-cmw-unprotected-hdr)
+   payload = text .b64u (text .json json-cmw)
+   signature = text .b64u bytes
+
+   $cbor-tag /= tag-cm-cbor&lt;1668547091, cbor-collection&gt;
+   $cbor-tag /= tag-cm-cbor&lt;1668547092, signed-cbor-cmw&gt;
+
+   $cbor-tag /= tag-cm-data&lt;1668547093&gt; ; bytes(cmw+json collection)
+   $cbor-tag /= tag-cm-data&lt;1668547094&gt; ; bytes(cmw+jws)
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   start = cmw
+
+   cmw = json-cmw / cbor-cmw
+
+   json-cmw = json-record / json-collection
+   cbor-cmw = cbor-record / cbor-collection / $cbor-tag
+
+   json-record = [
+     type: media-type
+     value: base64url-string
+     ? ind: uint .bits cm-type
+   ]
+
+   cbor-record = [
+     type: coap-content-format-type / media-type
+     value: bytes
+     ? ind: uint .bits cm-type
+   ]
+
+   tag-cm-cbor&lt;tn, fmt&gt; = #6.&lt;tn&gt;(bytes .cbor fmt)
+
+   tag-cm-data&lt;tn&gt; = #6.&lt;tn&gt;(bytes)
+
+   json-collection = {
+     ? &#34;__cmwc_t&#34;: ~uri / oid
+     + &amp;(label: text) =&gt; json-cmw
+   }
+
+   cbor-collection = {
+     ? &#34;__cmwc_t&#34;: ~uri / oid
+     + &amp;(label: (int / text)) =&gt; cbor-cmw
+   }
+
+   media-type = text .abnf (&#34;Content-Type&#34; .cat Content-Type-ABNF)
+   base64url-string = text .regexp &#34;[A-Za-z0-9_-]+&#34;
+
+   coap-content-format-type = uint .size 2
+
+   oid = text .regexp &#34;([0-2])((\\.0)|(\\.[1-9][0-9]*))*&#34;
+
+   cm-type = &amp;(
+     reference-values: 0
+     endorsements: 1
+     evidence: 2
+     attestation-results: 3
+     appraisal-policy: 4
+   )
+
+   Content-Type-ABNF = &#39;
+
+   Content-Type   = Media-Type-Name *( *SP &#34;;&#34; *SP parameter )
+   parameter      = token &#34;=&#34; ( token / quoted-string )
+
+   token          = 1*tchar
+   tchar          = &#34;!&#34; / &#34;#&#34; / &#34;$&#34; / &#34;%&#34; / &#34;&amp;&#34; / &#34;\&#39;&#34; / &#34;*&#34;
+                  / &#34;+&#34; / &#34;-&#34; / &#34;.&#34; / &#34;^&#34; / &#34;_&#34; / &#34;`&#34; / &#34;|&#34; / &#34;~&#34;
+                  / DIGIT / ALPHA
+   quoted-string  = %x22 *( qdtext / quoted-pair ) %x22
+   qdtext         = SP / %x21 / %x23-5B / %x5D-7E
+   quoted-pair    = &#34;\\&#34; ( SP / VCHAR )
+
+   Media-Type-Name = type-name &#34;/&#34; subtype-name
+
+   type-name = restricted-name
+   subtype-name = restricted-name
+
+   restricted-name = restricted-name-first *126restricted-name-chars
+   restricted-name-first  = ALPHA / DIGIT
+   restricted-name-chars  = ALPHA / DIGIT / &#34;!&#34; / &#34;#&#34; /
+                            &#34;$&#34; / &#34;&amp;&#34; / &#34;-&#34; / &#34;^&#34; / &#34;_&#34;
+   restricted-name-chars =/ &#34;.&#34; ; 最初のドットより前の文字は常に
+                                ; ファセット名を指定する
+   restricted-name-chars =/ &#34;+&#34; ; 最後のプラスより後の文字は常に
+                                ; 構造化構文サフィックスを指定する
 
    DIGIT     =  %x30-39           ; 0 - 9
    POS-DIGIT =  %x31-39           ; 1 - 9
@@ -3334,9 +3500,9 @@ The initial contents of the registry are shown in Table 1.
         </p>
       </div>
     </div>
-    <div class="row" id="9-4-1--Structure-of-Entries-p9">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="9-4-1--Structure-of-Entries-p9">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    +=================+=========================+===============+
    | Indicator Value | Conceptual Message Name | Reference     |
    +=================+=========================+===============+
@@ -3358,6 +3524,31 @@ The initial contents of the registry are shown in Table 1.
    | 5-31            | Unassigned              |               |
    +-----------------+-------------------------+---------------+
         </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text mono-source" lang="ja" hidden>
+   +=================+=========================+===============+
+   | インジケーター値 | 概念上のメッセージ名 | 参照 |
+   +=================+=========================+===============+
+   | 0               | 参照値 (Reference Values) | RFC 9999 のセクション3.1.1 |
+   |                 | | |
+   +-----------------+-------------------------+---------------+
+   | 1               | 承認 (Endorsements) | RFC 9999 のセクション3.1.1 |
+   |                 | | |
+   +-----------------+-------------------------+---------------+
+   | 2               | エビデンス (Evidence) | RFC 9999 のセクション3.1.1 |
+   |                 | | |
+   +-----------------+-------------------------+---------------+
+   | 3               | Attestation Results     | RFC 9999 のセクション3.1.1 |
+   |                 |                         | |
+   +-----------------+-------------------------+---------------+
+   | 4               | 評価ポリシー (Appraisal Policy) | RFC 9999 のセクション3.1.1 |
+   |                 | | |
+   +-----------------+-------------------------+---------------+
+   | 5-31            | 未割り当て |               |
+   +-----------------+-------------------------+---------------+
+        </pre>
+        <div class="mono-render text-monospace" lang="ja"><table class="mono-table" style="margin-left: 3ch"><thead><tr><th>インジケーター値</th><th>概念上のメッセージ名</th><th>参照</th></tr></thead><tbody><tr><td>0</td><td>参照値 (Reference Values)</td><td>RFC 9999 のセクション3.1.1</td></tr><tr><td>1</td><td>承認 (Endorsements)</td><td>RFC 9999 のセクション3.1.1</td></tr><tr><td>2</td><td>エビデンス (Evidence)</td><td>RFC 9999 のセクション3.1.1</td></tr><tr><td>3</td><td>Attestation Results</td><td>RFC 9999 のセクション3.1.1</td></tr><tr><td>4</td><td>評価ポリシー (Appraisal Policy)</td><td>RFC 9999 のセクション3.1.1</td></tr><tr><td>5-31</td><td>未割り当て</td><td></td></tr></tbody></table></div>
       </div>
     </div>
     <div class="row" id="9-4-1--Structure-of-Entries-p10">
@@ -3396,9 +3587,9 @@ IANA は、次のメディア タイプを「メディア タイプ」レジス�
         </p>
       </div>
     </div>
-    <div class="row" id="9-5--Media-Types-p2">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="9-5--Media-Types-p2">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    +==========+======================+=====================+
    | Name     | Template             | Reference           |
    +==========+======================+=====================+
@@ -3415,6 +3606,26 @@ IANA は、次のメディア タイプを「メディア タイプ」レジス�
    |          |                      | 9999                |
    +----------+----------------------+---------------------+
         </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text mono-source" lang="ja" hidden>
+   +==========+======================+=====================+
+   | 名前 | テンプレート | 参照 |
+   +==========+======================+=====================+
+   | cmw+cbor | application/cmw+cbor | RFC 9999 のセクション3.1、3.2、および3.3 |
+   |          |                      | |
+   +----------+----------------------+---------------------+
+   | cmw+json | application/cmw+json | RFC 9999 のセクション3.1および3.3 |
+   |          |                      | |
+   +----------+----------------------+---------------------+
+   | cmw+cose | application/cmw+cose | RFC 9999 のセクション4.1 |
+   |          |                      | |
+   +----------+----------------------+---------------------+
+   | cmw+jws  | application/cmw+jws  | RFC 9999 のセクション4.2 |
+   |          |                      | |
+   +----------+----------------------+---------------------+
+        </pre>
+        <div class="mono-render text-monospace" lang="ja"><table class="mono-table" style="margin-left: 3ch"><thead><tr><th>名前</th><th>テンプレート</th><th>参照</th></tr></thead><tbody><tr><td>cmw+cbor</td><td>application/cmw+cbor</td><td>RFC 9999 のセクション3.1、3.2、および3.3</td></tr><tr><td>cmw+json</td><td>application/cmw+json</td><td>RFC 9999 のセクション3.1および3.3</td></tr><tr><td>cmw+cose</td><td>application/cmw+cose</td><td>RFC 9999 のセクション4.1</td></tr><tr><td>cmw+jws</td><td>application/cmw+jws</td><td>RFC 9999 のセクション4.2</td></tr></tbody></table></div>
       </div>
     </div>
     <div class="row" id="9-5--Media-Types-p3">
@@ -4845,9 +5056,9 @@ IANA は、「制約付き RESTful 環境 (CoRE) パラメーター」レジス�
         </p>
       </div>
     </div>
-    <div class="row" id="9-6--CoAP-Content-Formats-p2">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="9-6--CoAP-Content-Formats-p2">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    +======================+================+=====+=====================+
    | Content-Type         | Content Coding | ID  | Reference           |
    +======================+================+=====+=====================+
@@ -4864,6 +5075,26 @@ IANA は、「制約付き RESTful 環境 (CoRE) パラメーター」レジス�
    | cmw+jws              |                |     | 9999                |
    +----------------------+----------------+-----+---------------------+
         </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text mono-source" lang="ja" hidden>
+   +======================+================+=====+=====================+
+   | Content-Type         | コンテンツコーディング | ID  | 参照 |
+   +======================+================+=====+=====================+
+   | application/         |       -        | 273 | セクション3.1、3.2、 |
+   | cmw+cbor             |                |     | および RFC 9999 の 3.3 |
+   +----------------------+----------------+-----+---------------------+
+   | application/         |       -        | 274 | セクション3.1および |
+   | cmw+json             |                |     | 3.3 of RFC 9999     |
+   +----------------------+----------------+-----+---------------------+
+   | application/         |       -        | 275 | RFC のセクション4.1 |
+   | cmw+cose             |                |     | 9999                |
+   +----------------------+----------------+-----+---------------------+
+   | application/         |       -        | 276 | RFC のセクション4.2 |
+   | cmw+jws              |                |     | 9999                |
+   +----------------------+----------------+-----+---------------------+
+        </pre>
+        <div class="mono-render text-monospace" lang="ja"><table class="mono-table" style="margin-left: 3ch"><thead><tr><th>Content-Type</th><th>コンテンツコーディング</th><th>ID</th><th>参照</th></tr></thead><tbody><tr><td>application/</td><td>-</td><td>273</td><td>セクション3.1、3.2、</td></tr><tr><td>cmw+cbor</td><td></td><td></td><td>および RFC 9999 の 3.3</td></tr><tr><td>application/</td><td>-</td><td>274</td><td>セクション3.1および</td></tr><tr><td>cmw+json</td><td></td><td></td><td>3.3 of RFC 9999</td></tr><tr><td>application/</td><td>-</td><td>275</td><td>RFC のセクション4.1</td></tr><tr><td>cmw+cose</td><td></td><td></td><td>9999</td></tr><tr><td>application/</td><td>-</td><td>276</td><td>RFC のセクション4.2</td></tr><tr><td>cmw+jws</td><td></td><td></td><td>9999</td></tr></tbody></table></div>
       </div>
     </div>
     <div class="row" id="9-6--CoAP-Content-Formats-p3">
@@ -4974,9 +5205,9 @@ Note that CMWs in Tag and Record form are excluded. This is because they can alr
         </p>
       </div>
     </div>
-    <div class="row" id="9-6-2--CBOR-Tags-per-RFC-9277-p3">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="9-6-2--CBOR-Tags-per-RFC-9277-p3">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    +============+===============================+
    | Tag Number | Tag Content                   |
    +============+===============================+
@@ -4989,6 +5220,22 @@ Note that CMWs in Tag and Record form are excluded. This is because they can alr
    | 1668547094 | bytes-wrapped signed-json-cmw |
    +------------+-------------------------------+
         </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text mono-source" lang="ja" hidden>
+   +============+===============================+
+   | タグ番号 | タグの内容 |
+   +============+===============================+
+   | 1668547091 | bytes .cbor cbor-collection   |
+   +------------+-------------------------------+
+   | 1668547092 | bytes .cbor signed-cbor-cmw   |
+   +------------+-------------------------------+
+   | 1668547093 | bytes-wrapped json-collection |
+   +------------+-------------------------------+
+   | 1668547094 | bytes-wrapped signed-json-cmw |
+   +------------+-------------------------------+
+        </pre>
+        <div class="mono-render text-monospace" lang="ja"><table class="mono-table" style="margin-left: 3ch"><thead><tr><th>タグ番号</th><th>タグの内容</th></tr></thead><tbody><tr><td>1668547091</td><td>bytes .cbor cbor-collection</td></tr><tr><td>1668547092</td><td>bytes .cbor signed-cbor-cmw</td></tr><tr><td>1668547093</td><td>bytes-wrapped json-collection</td></tr><tr><td>1668547094</td><td>bytes-wrapped signed-json-cmw</td></tr></tbody></table></div>
       </div>
     </div>
     <div class="row" id="9-6-2--CBOR-Tags-per-RFC-9277-p4">
@@ -5061,15 +5308,25 @@ IANA は、「管理情報 (SMI) 番号の構造 (MIB モジュール登録)」�
         </p>
       </div>
     </div>
-    <div class="row" id="9-7--SMI-Number-Registration-p2">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="9-7--SMI-Number-Registration-p2">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    +=========+=============+=========================+
    | Decimal | Description | Reference               |
    +=========+=============+=========================+
    | 35      | id-pe-cmw   | Section 4.4 of RFC 9999 |
    +---------+-------------+-------------------------+
         </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text mono-source" lang="ja" hidden>
+   +=========+=============+=========================+
+   | 10進数 | 説明 | 参照 |
+   +=========+=============+=========================+
+   | 35      | id-pe-cmw   | RFC 9999 のセクション4.4 |
+   +---------+-------------+-------------------------+
+        </pre>
+        <div class="mono-render text-monospace" lang="ja"><table class="mono-table" style="margin-left: 3ch"><thead><tr><th>10進数</th><th>説明</th><th>参照</th></tr></thead><tbody><tr><td>35</td><td>id-pe-cmw</td><td>RFC 9999 のセクション4.4</td></tr></tbody></table></div>
       </div>
     </div>
     <div class="row" id="9-7--SMI-Number-Registration-p3">
@@ -5096,15 +5353,25 @@ IANA は、「管理情報 (SMI) 番号の構造 (MIB モジュール登録)」�
         </p>
       </div>
     </div>
-    <div class="row" id="9-7--SMI-Number-Registration-p5">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="9-7--SMI-Number-Registration-p5">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    +=========+=================+===========================+
    | Decimal | Description     | Reference                 |
    +=========+=================+===========================+
    | 123     | id-mod-cmw-extn | Section 4.4.1 of RFC 9999 |
    +---------+-----------------+---------------------------+
         </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text mono-source" lang="ja" hidden>
+   +=========+=================+===========================+
+   | 10進数 | 説明 | 参照 |
+   +=========+=================+===========================+
+   | 123     | id-mod-cmw-extn | RFC 9999 のセクション4.4.1 |
+   +---------+-----------------+---------------------------+
+        </pre>
+        <div class="mono-render text-monospace" lang="ja"><table class="mono-table" style="margin-left: 3ch"><thead><tr><th>10進数</th><th>説明</th><th>参照</th></tr></thead><tbody><tr><td>123</td><td>id-mod-cmw-extn</td><td>RFC 9999 のセクション4.4.1</td></tr></tbody></table></div>
       </div>
     </div>
     <div class="row" id="9-7--SMI-Number-Registration-p6">

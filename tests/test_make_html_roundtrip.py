@@ -75,7 +75,13 @@ def normalize(paragraph):
     既存の仕様で揺れる部分（図表の共通インデント、文章中の連続改行や空白の数）は正規化して比較する。
     """
     raw = bool(paragraph.get(RfcJsonElem.Contents.RAW))
-    if raw:
+    mono = bool(paragraph.get(RfcJsonElem.Contents.MONO))
+    if mono:
+        # 表示位置（indent と行頭の空白の合計）が同じなら同じとみなす
+        pad = ' ' * paragraph.get(RfcJsonElem.Contents.INDENT, 0)
+        text = textwrap.indent(paragraph[RfcJsonElem.Contents.TEXT].strip('\n'), pad)
+        ja = textwrap.indent(paragraph[RfcJsonElem.Contents.JA].strip('\n'), pad)
+    elif raw:
         text = textwrap.dedent(paragraph[RfcJsonElem.Contents.TEXT].strip('\n')).strip('\n')
         ja = ''
     else:
@@ -85,8 +91,9 @@ def normalize(paragraph):
     return {
         'text': text,
         'ja': ja,
-        'indent': paragraph.get(RfcJsonElem.Contents.INDENT, 0) if not raw and not section_title else None,
+        'indent': paragraph.get(RfcJsonElem.Contents.INDENT, 0) if not raw and not mono and not section_title else None,
         'raw': raw,
+        'mono': mono,
         'section_title': section_title,
         'toc': bool(paragraph.get(RfcJsonElem.Contents.TOC)),
         'list_continuation': bool(paragraph.get(RfcJsonElem.Contents.LIST_CONTINUATION)),
@@ -162,6 +169,30 @@ class TestMakeHtmlRoundTrip(unittest.TestCase):
         self.assertIn('id="2--Restored-heading"', html)
         self.assertIn('id="1--Introduction-p2"', html)
         self.assertIn('class="paragraph-anchor" id="1--Introduction-p3"', html)
+
+        make_json_from_html(rfc, html_repo, json_repo)
+        self.assertEqual([normalize(p) for p in json_repo.find(rfc)[RfcJsonElem.CONTENTS]],
+                         [normalize(p) for p in paragraphs])
+
+    def test_mono_rows_keep_lines_and_roundtrip(self):
+        rfc = Rfc('6337')
+        data = RfcJsonTransFileRepository().find(rfc)
+        paragraphs = [
+            {'indent': 0, 'text': '1. Introduction', 'ja': '1. はじめに', 'section_title': True},
+            {'indent': 3, 'text': '220 <domain> Service ready\n221 <domain> Service closing',
+             'ja': '220 <domain> サービスの準備完了\n221 <domain> サービスを終了', 'mono': True},
+            {'indent': 0, 'text': 'After.', 'ja': '後。'},
+        ]
+        data[RfcJsonElem.CONTENTS] = paragraphs
+        html_repo = MemoryHtmlRepository()
+        json_repo = MemoryJsonTransRepository()
+        json_repo.save(rfc, data)
+        make_html(rfc, json_repo, RfcJsonDataSummaryFileRepository(), html_repo)
+
+        html = html_repo.find(rfc)
+        self.assertIn('class="row mono-row" id="1--Introduction-p1"', html)
+        self.assertIn('   221 &lt;domain&gt; サービスを終了', html)
+        self.assertIn('id="1--Introduction-p2"', html)
 
         make_json_from_html(rfc, html_repo, json_repo)
         self.assertEqual([normalize(p) for p in json_repo.find(rfc)[RfcJsonElem.CONTENTS]],

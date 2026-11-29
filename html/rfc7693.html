@@ -1070,9 +1070,9 @@ Compression function F takes as an argument the state vector &#34;h&#34;, messag
         </p>
       </div>
     </div>
-    <div class="row" id="3-2--Compression-Function-F-p2">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="3-2--Compression-Function-F-p2">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        FUNCTION F( h[0..7], m[0..15], t, f )
        |
        |      // Initialize local work vector v[0..15]
@@ -1109,6 +1109,48 @@ Compression function F takes as an argument the state vector &#34;h&#34;, messag
        |      END FOR.
        |
        |      RETURN h[0..7]                  // New state.
+       |
+       END FUNCTION.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       FUNCTION F( h[0..7], m[0..15], t, f )
+       |
+       |      // ローカル作業ベクトル v[0..15] を初期化する
+       |      v[0..7] := h[0..7]              // 前半は state から。
+       |      v[8..15] := IV[0..7]            // 後半は IV から。
+       |
+       |      v[12] := v[12] ^ (t mod 2**w)   // オフセットの下位ワード。
+       |      v[13] := v[13] ^ (t &gt;&gt; w)       // 上位ワード。
+       |
+       |      IF f = TRUE THEN                // 最後のブロックのフラグか?
+       |      |   v[14] := v[14] ^ 0xFF..FF   // すべてのビットを反転する。
+       |      END IF.
+       |
+       |      // 暗号ミキシング
+       |      FOR i = 0 TO r - 1 DO           // 10ラウンドまたは12ラウンド。
+       |      |
+       |      |   // このラウンドのメッセージワード選択の置換。
+       |      |   s[0..15] := SIGMA[i mod 10][0..15]
+       |      |
+       |      |   v := G( v, 0, 4,  8, 12, m[s[ 0]], m[s[ 1]] )
+       |      |   v := G( v, 1, 5,  9, 13, m[s[ 2]], m[s[ 3]] )
+       |      |   v := G( v, 2, 6, 10, 14, m[s[ 4]], m[s[ 5]] )
+       |      |   v := G( v, 3, 7, 11, 15, m[s[ 6]], m[s[ 7]] )
+       |      |
+       |      |   v := G( v, 0, 5, 10, 15, m[s[ 8]], m[s[ 9]] )
+       |      |   v := G( v, 1, 6, 11, 12, m[s[10]], m[s[11]] )
+       |      |   v := G( v, 2, 7,  8, 13, m[s[12]], m[s[13]] )
+       |      |   v := G( v, 3, 4,  9, 14, m[s[14]], m[s[15]] )
+       |      |
+       |      END FOR
+       |
+       |      FOR i = 0 TO 7 DO               // 2つの半分を XOR する。
+       |      |   h[i] := h[i] ^ v[i] ^ v[i + 8]
+       |      END FOR.
+       |
+       |      RETURN h[0..7]                  // 新しい状態。
        |
        END FUNCTION.
         </pre>
@@ -1186,9 +1228,9 @@ The following procedure processes the padded data blocks into an &#34;nn&#34;-by
         </p>
       </div>
     </div>
-    <div class="row" id="3-3--Padding-Data-and-Computing-a-BLAKE2-Digest-p6">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="3-3--Padding-Data-and-Computing-a-BLAKE2-Digest-p6">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
         FUNCTION BLAKE2( d[0..dd-1], ll, kk, nn )
         |
         |     h[0..7] := IV[0..7]          // Initialization Vector.
@@ -1204,6 +1246,34 @@ The following procedure processes the padded data blocks into an &#34;nn&#34;-by
         |     END IF.
         |
         |     // Final block.
+        |     IF kk = 0 THEN
+        |     |       h := F( h, d[dd - 1], ll, TRUE )
+        |     ELSE
+        |     |       h := F( h, d[dd - 1], ll + bb, TRUE )
+        |     END IF.
+        |
+        |     RETURN first &#34;nn&#34; bytes from little-endian word array h[].
+        |
+        END FUNCTION.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+        FUNCTION BLAKE2( d[0..dd-1], ll, kk, nn )
+        |
+        |     h[0..7] := IV[0..7]          // Initialization Vector.
+        |
+        |     // パラメータブロック p[0]
+        |     h[0] := h[0] ^ 0x01010000 ^ (kk &lt;&lt; 8) ^ nn
+        |
+        |     // パディングされた鍵とデータのブロックを処理します
+        |     IF dd &gt; 1 THEN
+        |     |       FOR i = 0 TO dd - 2 DO
+        |     |       |       h := F( h, d[i], (i + 1) * bb, FALSE )
+        |     |       END FOR.
+        |     END IF.
+        |
+        |     // 最終ブロック。
         |     IF kk = 0 THEN
         |     |       h := F( h, d[dd - 1], ll, TRUE )
         |     ELSE
@@ -1285,10 +1355,17 @@ BLAKE2をASN.1ベースのメッセージ形式に適合させる開発者は、
         </pre>
       </div>
     </div>
-    <div class="row" id="4--Standard-Parameter-Sets-and-Algorithm-Identifiers-p5">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="4--Standard-Parameter-Sets-and-Algorithm-Identifiers-p5">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
           -- the two BLAKE2 variants --
+          blake2b OBJECT IDENTIFIER ::= { hashAlgs 1 }
+          blake2s OBJECT IDENTIFIER ::= { hashAlgs 2 }
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+          -- 2 つの BLAKE2 の変種 --
           blake2b OBJECT IDENTIFIER ::= { hashAlgs 1 }
           blake2s OBJECT IDENTIFIER ::= { hashAlgs 2 }
         </pre>
@@ -1713,12 +1790,19 @@ C.1. blake2b.h
         </h2>
       </div>
     </div>
-    <div class="row" id="C-1--blake2b-h-p1">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-1--blake2b-h-p1">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    &lt;CODE BEGINS&gt;
    // blake2b.h
    // BLAKE2b Hashing Context and API Prototypes
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   &lt;CODE BEGINS&gt;
+   // blake2b.h
+   // BLAKE2b ハッシュコンテキストと API プロトタイプ
         </pre>
       </div>
     </div>
@@ -1738,9 +1822,9 @@ C.1. blake2b.h
         </pre>
       </div>
     </div>
-    <div class="row" id="C-1--blake2b-h-p4">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-1--blake2b-h-p4">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // state context
    typedef struct {
        uint8_t b[128];                     // input buffer
@@ -1751,10 +1835,22 @@ C.1. blake2b.h
    } blake2b_ctx;
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // 状態コンテキスト
+   typedef struct {
+       uint8_t b[128];                     // 入力バッファ
+       uint64_t h[8];                      // 連鎖状態
+       uint64_t t[2];                      // 合計バイト数
+       size_t c;                           // b[] へのポインター
+       size_t outlen;                      // ダイジェストサイズ
+   } blake2b_ctx;
+        </pre>
+      </div>
     </div>
-    <div class="row" id="C-1--blake2b-h-p5">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-1--blake2b-h-p5">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Initialize the hashing context &#34;ctx&#34; with optional key &#34;key&#34;.
    //      1 &lt;= outlen &lt;= 64 gives the digest size in bytes.
    //      Secret key (also &lt;= 64 bytes) is optional (keylen = 0).
@@ -1762,32 +1858,63 @@ C.1. blake2b.h
        const void *key, size_t keylen);    // secret key
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // ハッシュコンテキスト &#34;ctx&#34; を、オプションの鍵 &#34;key&#34; で初期化する。
+   //      1 &lt;= outlen &lt;= 64 はダイジェストサイズ (バイト単位) を与える。
+   //      秘密鍵 (同じく &lt;= 64 バイト) は省略可能 (keylen = 0)。
+   int blake2b_init(blake2b_ctx *ctx, size_t outlen,
+       const void *key, size_t keylen);    // 秘密鍵
+        </pre>
+      </div>
     </div>
-    <div class="row" id="C-1--blake2b-h-p6">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-1--blake2b-h-p6">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Add &#34;inlen&#34; bytes from &#34;in&#34; into the hash.
    void blake2b_update(blake2b_ctx *ctx,   // context
        const void *in, size_t inlen);      // data to be hashed
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // &#34;in&#34; の &#34;inlen&#34; バイトをハッシュに追加します。
+   void blake2b_update(blake2b_ctx *ctx,   // コンテキスト
+       const void *in, size_t inlen);      // ハッシュ対象のデータ
+        </pre>
+      </div>
     </div>
-    <div class="row" id="C-1--blake2b-h-p7">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-1--blake2b-h-p7">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Generate the message digest (size given in init).
    //      Result placed in &#34;out&#34;.
    void blake2b_final(blake2b_ctx *ctx, void *out);
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // メッセージダイジェスト (サイズは init で指定) を生成する。
+   //      結果は &#34;out&#34; に置かれる。
+   void blake2b_final(blake2b_ctx *ctx, void *out);
+        </pre>
+      </div>
     </div>
-    <div class="row" id="C-1--blake2b-h-p8">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-1--blake2b-h-p8">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // All-in-one convenience function.
    int blake2b(void *out, size_t outlen,   // return buffer for digest
        const void *key, size_t keylen,     // optional secret key
        const void *in, size_t inlen);      // data to be hashed
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // オールインワンの便利関数。
+   int blake2b(void *out, size_t outlen,   // ダイジェストの戻りバッファ
+       const void *key, size_t keylen,     // オプションの秘密鍵
+       const void *in, size_t inlen);      // ハッシュ化するデータ
         </pre>
       </div>
     </div>
@@ -1827,10 +1954,15 @@ C.2. blake2b.c
         </pre>
       </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p3">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p3">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Cyclic right rotation.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // 循環右回転。
         </pre>
       </div>
     </div>
@@ -1843,10 +1975,15 @@ C.2. blake2b.c
         </pre>
       </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p5">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p5">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Little-endian byte access.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // リトルエンディアンでのバイトアクセス。
         </pre>
       </div>
     </div>
@@ -1865,10 +2002,15 @@ C.2. blake2b.c
         </pre>
       </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p7">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p7">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // G Mixing function.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // G 混合関数。
         </pre>
       </div>
     </div>
@@ -1906,10 +2048,15 @@ C.2. blake2b.c
         </pre>
       </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p11">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p11">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Compression function. &#34;last&#34; flag indicates last block.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // 圧縮関数。&#34;last&#34; フラグは最後のブロックを示します。
         </pre>
       </div>
     </div>
@@ -1937,9 +2084,9 @@ C.2. blake2b.c
         </pre>
       </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p13">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p13">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        for (i = 0; i &lt; 8; i++) {           // init work variables
            v[i] = ctx-&gt;h[i];
            v[i + 8] = blake2b_iv[i];
@@ -1950,19 +2097,51 @@ C.2. blake2b.c
            v[14] = ~v[14];
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       for (i = 0; i &lt; 8; i++) {           // 作業用変数を初期化
+           v[i] = ctx-&gt;h[i];
+           v[i + 8] = blake2b_iv[i];
+       }
+       v[12] ^= ctx-&gt;t[0];                 // オフセットの下位 64 ビット
+       v[13] ^= ctx-&gt;t[1];                 // 上位 64 ビット
+       if (last)                           // 最後のブロックのフラグが設定されているか?
+           v[14] = ~v[14];
+        </pre>
+      </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p14">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p14">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        for (i = 0; i &lt; 16; i++)            // get little-endian words
            m[i] = B2B_GET64(&amp;ctx-&gt;b[8 * i]);
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       for (i = 0; i &lt; 16; i++)            // リトルエンディアンのワードを取得する
+           m[i] = B2B_GET64(&amp;ctx-&gt;b[8 * i]);
+        </pre>
+      </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p15">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p15">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        for (i = 0; i &lt; 12; i++) {          // twelve rounds
+           B2B_G( 0, 4,  8, 12, m[sigma[i][ 0]], m[sigma[i][ 1]]);
+           B2B_G( 1, 5,  9, 13, m[sigma[i][ 2]], m[sigma[i][ 3]]);
+           B2B_G( 2, 6, 10, 14, m[sigma[i][ 4]], m[sigma[i][ 5]]);
+           B2B_G( 3, 7, 11, 15, m[sigma[i][ 6]], m[sigma[i][ 7]]);
+           B2B_G( 0, 5, 10, 15, m[sigma[i][ 8]], m[sigma[i][ 9]]);
+           B2B_G( 1, 6, 11, 12, m[sigma[i][10]], m[sigma[i][11]]);
+           B2B_G( 2, 7,  8, 13, m[sigma[i][12]], m[sigma[i][13]]);
+           B2B_G( 3, 4,  9, 14, m[sigma[i][14]], m[sigma[i][15]]);
+       }
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       for (i = 0; i &lt; 12; i++) {          // 12ラウンド
            B2B_G( 0, 4,  8, 12, m[sigma[i][ 0]], m[sigma[i][ 1]]);
            B2B_G( 1, 5,  9, 13, m[sigma[i][ 2]], m[sigma[i][ 3]]);
            B2B_G( 2, 6, 10, 14, m[sigma[i][ 4]], m[sigma[i][ 5]]);
@@ -1984,60 +2163,106 @@ C.2. blake2b.c
         </pre>
       </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p17">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p17">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Initialize the hashing context &#34;ctx&#34; with optional key &#34;key&#34;.
    //      1 &lt;= outlen &lt;= 64 gives the digest size in bytes.
    //      Secret key (also &lt;= 64 bytes) is optional (keylen = 0).
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // ハッシュコンテキスト &#34;ctx&#34; を、オプションの鍵 &#34;key&#34; で初期化する。
+   //      1 &lt;= outlen &lt;= 64 はダイジェストサイズ (バイト単位) を与える。
+   //      秘密鍵 (同じく &lt;= 64 バイト) は省略可能 (keylen = 0)。
+        </pre>
+      </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p18">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p18">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    int blake2b_init(blake2b_ctx *ctx, size_t outlen,
        const void *key, size_t keylen)        // (keylen=0: no key)
    {
        size_t i;
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   int blake2b_init(blake2b_ctx *ctx, size_t outlen,
+       const void *key, size_t keylen)        // (keylen=0: 鍵なし)
+   {
+       size_t i;
+        </pre>
+      </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p19">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p19">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        if (outlen == 0 || outlen &gt; 64 || keylen &gt; 64)
            return -1;                      // illegal parameters
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       if (outlen == 0 || outlen &gt; 64 || keylen &gt; 64)
+           return -1;                      // 不正なパラメータ
+        </pre>
+      </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p20">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p20">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        for (i = 0; i &lt; 8; i++)             // state, &#34;param block&#34;
            ctx-&gt;h[i] = blake2b_iv[i];
        ctx-&gt;h[0] ^= 0x01010000 ^ (keylen &lt;&lt; 8) ^ outlen;
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       for (i = 0; i &lt; 8; i++)             // 状態、&#34;param block&#34;
+           ctx-&gt;h[i] = blake2b_iv[i];
+       ctx-&gt;h[0] ^= 0x01010000 ^ (keylen &lt;&lt; 8) ^ outlen;
+        </pre>
+      </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p21">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p21">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        ctx-&gt;t[0] = 0;                      // input count low word
        ctx-&gt;t[1] = 0;                      // input count high word
        ctx-&gt;c = 0;                         // pointer within buffer
        ctx-&gt;outlen = outlen;
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       ctx-&gt;t[0] = 0;                      // 入力カウント下位ワード
+       ctx-&gt;t[1] = 0;                      // 入力カウント上位ワード
+       ctx-&gt;c = 0;                         // バッファ内のポインター
+       ctx-&gt;outlen = outlen;
+        </pre>
+      </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p22">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p22">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        for (i = keylen; i &lt; 128; i++)      // zero input block
            ctx-&gt;b[i] = 0;
        if (keylen &gt; 0) {
            blake2b_update(ctx, key, keylen);
            ctx-&gt;c = 128;                   // at the end
+       }
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       for (i = keylen; i &lt; 128; i++)      // ゼロの入力ブロック
+           ctx-&gt;b[i] = 0;
+       if (keylen &gt; 0) {
+           blake2b_update(ctx, key, keylen);
+           ctx-&gt;c = 128;                   // 末尾に
        }
         </pre>
       </div>
@@ -2050,26 +2275,39 @@ C.2. blake2b.c
         </pre>
       </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p24">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p24">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Add &#34;inlen&#34; bytes from &#34;in&#34; into the hash.
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // &#34;in&#34; の &#34;inlen&#34; バイトをハッシュに追加します。
+        </pre>
+      </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p25">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p25">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    void blake2b_update(blake2b_ctx *ctx,
        const void *in, size_t inlen)       // data bytes
    {
        size_t i;
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   void blake2b_update(blake2b_ctx *ctx,
+       const void *in, size_t inlen)       // データバイト
+   {
+       size_t i;
+        </pre>
+      </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p26">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p26">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        for (i = 0; i &lt; inlen; i++) {
            if (ctx-&gt;c == 128) {            // buffer full ?
                ctx-&gt;t[0] += ctx-&gt;c;        // add counters
@@ -2083,12 +2321,33 @@ C.2. blake2b.c
    }
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       for (i = 0; i &lt; inlen; i++) {
+           if (ctx-&gt;c == 128) {            // バッファが満杯か?
+               ctx-&gt;t[0] += ctx-&gt;c;        // カウンタを加算
+               if (ctx-&gt;t[0] &lt; ctx-&gt;c)     // 桁上がりオーバーフローか?
+                   ctx-&gt;t[1]++;            // 上位ワード
+               blake2b_compress(ctx, 0);   // 圧縮 (最後ではない)
+               ctx-&gt;c = 0;                 // カウンタをゼロにする
+           }
+           ctx-&gt;b[ctx-&gt;c++] = ((const uint8_t *) in)[i];
+       }
+   }
+        </pre>
+      </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p27">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p27">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Generate the message digest (size given in init).
    //      Result placed in &#34;out&#34;.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // メッセージダイジェスト (サイズは init で指定) を生成する。
+   //      結果は &#34;out&#34; に置かれる。
         </pre>
       </div>
     </div>
@@ -2101,27 +2360,41 @@ C.2. blake2b.c
         </pre>
       </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p29">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p29">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        ctx-&gt;t[0] += ctx-&gt;c;                // mark last block offset
        if (ctx-&gt;t[0] &lt; ctx-&gt;c)             // carry overflow
            ctx-&gt;t[1]++;                    // high word
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       ctx-&gt;t[0] += ctx-&gt;c;                // 最後のブロックのオフセットをマーク
+       if (ctx-&gt;t[0] &lt; ctx-&gt;c)             // キャリーオーバーフロー
+           ctx-&gt;t[1]++;                    // 上位ワード
+        </pre>
+      </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p30">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p30">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        while (ctx-&gt;c &lt; 128)                // fill up with zeros
            ctx-&gt;b[ctx-&gt;c++] = 0;
        blake2b_compress(ctx, 1);           // final block flag = 1
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       while (ctx-&gt;c &lt; 128)                // ゼロで埋めます
+           ctx-&gt;b[ctx-&gt;c++] = 0;
+       blake2b_compress(ctx, 1);           // 最終ブロックフラグ = 1
+        </pre>
+      </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p31">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p31">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        // little endian convert and store
        for (i = 0; i &lt; ctx-&gt;outlen; i++) {
            ((uint8_t *) out)[i] =
@@ -2130,11 +2403,26 @@ C.2. blake2b.c
    }
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       // リトルエンディアンに変換して格納
+       for (i = 0; i &lt; ctx-&gt;outlen; i++) {
+           ((uint8_t *) out)[i] =
+               (ctx-&gt;h[i &gt;&gt; 3] &gt;&gt; (8 * (i &amp; 7))) &amp; 0xFF;
+       }
+   }
+        </pre>
+      </div>
     </div>
-    <div class="row" id="C-2--blake2b-c-p32">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="C-2--blake2b-c-p32">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Convenience function for all-in-one computation.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // 一括で計算するための便利関数。
         </pre>
       </div>
     </div>
@@ -2192,12 +2480,19 @@ D.1. blake2s.h
         </h2>
       </div>
     </div>
-    <div class="row" id="D-1--blake2s-h-p1">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-1--blake2s-h-p1">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    &lt;CODE BEGINS&gt;
    // blake2s.h
    // BLAKE2s Hashing Context and API Prototypes
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   &lt;CODE BEGINS&gt;
+   // blake2s.h
+   // BLAKE2s ハッシュコンテキストと API プロトタイプ
         </pre>
       </div>
     </div>
@@ -2217,9 +2512,9 @@ D.1. blake2s.h
         </pre>
       </div>
     </div>
-    <div class="row" id="D-1--blake2s-h-p4">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-1--blake2s-h-p4">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // state context
    typedef struct {
        uint8_t b[64];                      // input buffer
@@ -2230,10 +2525,22 @@ D.1. blake2s.h
    } blake2s_ctx;
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // 状態コンテキスト
+   typedef struct {
+       uint8_t b[64];                      // 入力バッファ
+       uint32_t h[8];                      // 連鎖状態
+       uint32_t t[2];                      // 合計バイト数
+       size_t c;                           // b[] へのポインター
+       size_t outlen;                      // ダイジェストサイズ
+   } blake2s_ctx;
+        </pre>
+      </div>
     </div>
-    <div class="row" id="D-1--blake2s-h-p5">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-1--blake2s-h-p5">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Initialize the hashing context &#34;ctx&#34; with optional key &#34;key&#34;.
    //      1 &lt;= outlen &lt;= 32 gives the digest size in bytes.
    //      Secret key (also &lt;= 32 bytes) is optional (keylen = 0).
@@ -2241,32 +2548,63 @@ D.1. blake2s.h
        const void *key, size_t keylen);    // secret key
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // ハッシュコンテキスト &#34;ctx&#34; を、オプションの鍵 &#34;key&#34; で初期化する。
+   //      1 &lt;= outlen &lt;= 32 はダイジェストサイズ (バイト単位) を与える。
+   //      秘密鍵 (同じく &lt;= 32 バイト) は省略可能 (keylen = 0)。
+   int blake2s_init(blake2s_ctx *ctx, size_t outlen,
+       const void *key, size_t keylen);    // 秘密鍵
+        </pre>
+      </div>
     </div>
-    <div class="row" id="D-1--blake2s-h-p6">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-1--blake2s-h-p6">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Add &#34;inlen&#34; bytes from &#34;in&#34; into the hash.
    void blake2s_update(blake2s_ctx *ctx,   // context
        const void *in, size_t inlen);      // data to be hashed
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // &#34;in&#34; の &#34;inlen&#34; バイトをハッシュに追加します。
+   void blake2s_update(blake2s_ctx *ctx,   // コンテキスト
+       const void *in, size_t inlen);      // ハッシュ対象のデータ
+        </pre>
+      </div>
     </div>
-    <div class="row" id="D-1--blake2s-h-p7">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-1--blake2s-h-p7">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Generate the message digest (size given in init).
    //      Result placed in &#34;out&#34;.
    void blake2s_final(blake2s_ctx *ctx, void *out);
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // メッセージダイジェスト (サイズは init で指定) を生成する。
+   //      結果は &#34;out&#34; に置かれる。
+   void blake2s_final(blake2s_ctx *ctx, void *out);
+        </pre>
+      </div>
     </div>
-    <div class="row" id="D-1--blake2s-h-p8">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-1--blake2s-h-p8">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // All-in-one convenience function.
    int blake2s(void *out, size_t outlen,   // return buffer for digest
        const void *key, size_t keylen,     // optional secret key
        const void *in, size_t inlen);      // data to be hashed
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // オールインワンの便利関数。
+   int blake2s(void *out, size_t outlen,   // ダイジェストの戻りバッファ
+       const void *key, size_t keylen,     // オプションの秘密鍵
+       const void *in, size_t inlen);      // ハッシュ化するデータ
         </pre>
       </div>
     </div>
@@ -2290,12 +2628,19 @@ D.2. blake2s.c
         </h2>
       </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p1">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p1">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    &lt;CODE BEGINS&gt;
    // blake2s.c
    // A simple blake2s Reference Implementation.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   &lt;CODE BEGINS&gt;
+   // blake2s.c
+   // シンプルな blake2s リファレンス実装。
         </pre>
       </div>
     </div>
@@ -2306,10 +2651,15 @@ D.2. blake2s.c
         </pre>
       </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p3">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p3">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Cyclic right rotation.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // 循環右回転。
         </pre>
       </div>
     </div>
@@ -2322,10 +2672,15 @@ D.2. blake2s.c
         </pre>
       </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p5">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p5">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Little-endian byte access.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // リトルエンディアンでのバイトアクセス。
         </pre>
       </div>
     </div>
@@ -2340,10 +2695,15 @@ D.2. blake2s.c
         </pre>
       </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p7">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p7">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Mixing function G.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // ミキシング関数 G。
         </pre>
       </div>
     </div>
@@ -2380,10 +2740,15 @@ D.2. blake2s.c
         </pre>
       </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p11">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p11">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Compression function. &#34;last&#34; flag indicates last block.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // 圧縮関数。&#34;last&#34; フラグは最後のブロックを示します。
         </pre>
       </div>
     </div>
@@ -2409,38 +2774,74 @@ D.2. blake2s.c
         </pre>
       </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p13">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p13">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        for (i = 0; i &lt; 8; i++) {           // init work variables
            v[i] = ctx-&gt;h[i];
            v[i + 8] = blake2s_iv[i];
        }
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       for (i = 0; i &lt; 8; i++) {           // 作業用変数を初期化
+           v[i] = ctx-&gt;h[i];
+           v[i + 8] = blake2s_iv[i];
+       }
+        </pre>
+      </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p14">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p14">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        v[12] ^= ctx-&gt;t[0];                 // low 32 bits of offset
        v[13] ^= ctx-&gt;t[1];                 // high 32 bits
        if (last)                           // last block flag set ?
            v[14] = ~v[14];
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       v[12] ^= ctx-&gt;t[0];                 // オフセットの下位 32 ビット
+       v[13] ^= ctx-&gt;t[1];                 // 上位 32 ビット
+       if (last)                           // 最後のブロックのフラグが設定されているか?
+           v[14] = ~v[14];
+        </pre>
+      </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p15">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p15">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        for (i = 0; i &lt; 16; i++)            // get little-endian words
            m[i] = B2S_GET32(&amp;ctx-&gt;b[4 * i]);
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       for (i = 0; i &lt; 16; i++)            // リトルエンディアンのワードを取得する
+           m[i] = B2S_GET32(&amp;ctx-&gt;b[4 * i]);
+        </pre>
+      </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p16">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p16">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        for (i = 0; i &lt; 10; i++) {          // ten rounds
+           B2S_G( 0, 4,  8, 12, m[sigma[i][ 0]], m[sigma[i][ 1]]);
+           B2S_G( 1, 5,  9, 13, m[sigma[i][ 2]], m[sigma[i][ 3]]);
+           B2S_G( 2, 6, 10, 14, m[sigma[i][ 4]], m[sigma[i][ 5]]);
+           B2S_G( 3, 7, 11, 15, m[sigma[i][ 6]], m[sigma[i][ 7]]);
+           B2S_G( 0, 5, 10, 15, m[sigma[i][ 8]], m[sigma[i][ 9]]);
+           B2S_G( 1, 6, 11, 12, m[sigma[i][10]], m[sigma[i][11]]);
+           B2S_G( 2, 7,  8, 13, m[sigma[i][12]], m[sigma[i][13]]);
+           B2S_G( 3, 4,  9, 14, m[sigma[i][14]], m[sigma[i][15]]);
+       }
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       for (i = 0; i &lt; 10; i++) {          // 10 ラウンド
            B2S_G( 0, 4,  8, 12, m[sigma[i][ 0]], m[sigma[i][ 1]]);
            B2S_G( 1, 5,  9, 13, m[sigma[i][ 2]], m[sigma[i][ 3]]);
            B2S_G( 2, 6, 10, 14, m[sigma[i][ 4]], m[sigma[i][ 5]]);
@@ -2462,60 +2863,106 @@ D.2. blake2s.c
         </pre>
       </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p18">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p18">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Initialize the hashing context &#34;ctx&#34; with optional key &#34;key&#34;.
    //      1 &lt;= outlen &lt;= 32 gives the digest size in bytes.
    //      Secret key (also &lt;= 32 bytes) is optional (keylen = 0).
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // ハッシュコンテキスト &#34;ctx&#34; を、オプションの鍵 &#34;key&#34; で初期化する。
+   //      1 &lt;= outlen &lt;= 32 はダイジェストサイズ (バイト単位) を与える。
+   //      秘密鍵 (同じく &lt;= 32 バイト) は省略可能 (keylen = 0)。
+        </pre>
+      </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p19">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p19">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    int blake2s_init(blake2s_ctx *ctx, size_t outlen,
        const void *key, size_t keylen)     // (keylen=0: no key)
    {
        size_t i;
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   int blake2s_init(blake2s_ctx *ctx, size_t outlen,
+       const void *key, size_t keylen)     // (keylen=0: 鍵なし)
+   {
+       size_t i;
+        </pre>
+      </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p20">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p20">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        if (outlen == 0 || outlen &gt; 32 || keylen &gt; 32)
            return -1;                      // illegal parameters
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       if (outlen == 0 || outlen &gt; 32 || keylen &gt; 32)
+           return -1;                      // 不正なパラメータ
+        </pre>
+      </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p21">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p21">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        for (i = 0; i &lt; 8; i++)             // state, &#34;param block&#34;
            ctx-&gt;h[i] = blake2s_iv[i];
        ctx-&gt;h[0] ^= 0x01010000 ^ (keylen &lt;&lt; 8) ^ outlen;
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       for (i = 0; i &lt; 8; i++)             // 状態、&#34;param block&#34;
+           ctx-&gt;h[i] = blake2s_iv[i];
+       ctx-&gt;h[0] ^= 0x01010000 ^ (keylen &lt;&lt; 8) ^ outlen;
+        </pre>
+      </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p22">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p22">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        ctx-&gt;t[0] = 0;                      // input count low word
        ctx-&gt;t[1] = 0;                      // input count high word
        ctx-&gt;c = 0;                         // pointer within buffer
        ctx-&gt;outlen = outlen;
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       ctx-&gt;t[0] = 0;                      // 入力カウント下位ワード
+       ctx-&gt;t[1] = 0;                      // 入力カウント上位ワード
+       ctx-&gt;c = 0;                         // バッファ内のポインター
+       ctx-&gt;outlen = outlen;
+        </pre>
+      </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p23">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p23">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        for (i = keylen; i &lt; 64; i++)       // zero input block
            ctx-&gt;b[i] = 0;
        if (keylen &gt; 0) {
            blake2s_update(ctx, key, keylen);
            ctx-&gt;c = 64;                    // at the end
+       }
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       for (i = keylen; i &lt; 64; i++)       // ゼロの入力ブロック
+           ctx-&gt;b[i] = 0;
+       if (keylen &gt; 0) {
+           blake2s_update(ctx, key, keylen);
+           ctx-&gt;c = 64;                    // 末尾に
        }
         </pre>
       </div>
@@ -2528,26 +2975,39 @@ D.2. blake2s.c
         </pre>
       </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p25">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p25">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Add &#34;inlen&#34; bytes from &#34;in&#34; into the hash.
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // &#34;in&#34; の &#34;inlen&#34; バイトをハッシュに追加します。
+        </pre>
+      </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p26">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p26">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    void blake2s_update(blake2s_ctx *ctx,
        const void *in, size_t inlen)       // data bytes
    {
        size_t i;
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   void blake2s_update(blake2s_ctx *ctx,
+       const void *in, size_t inlen)       // データバイト
+   {
+       size_t i;
+        </pre>
+      </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p27">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p27">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        for (i = 0; i &lt; inlen; i++) {
            if (ctx-&gt;c == 64) {             // buffer full ?
                ctx-&gt;t[0] += ctx-&gt;c;        // add counters
@@ -2561,12 +3021,33 @@ D.2. blake2s.c
    }
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       for (i = 0; i &lt; inlen; i++) {
+           if (ctx-&gt;c == 64) {             // バッファが満杯か?
+               ctx-&gt;t[0] += ctx-&gt;c;        // カウンタを加算
+               if (ctx-&gt;t[0] &lt; ctx-&gt;c)     // 桁上がりオーバーフローか?
+                   ctx-&gt;t[1]++;            // 上位ワード
+               blake2s_compress(ctx, 0);   // 圧縮 (最後ではない)
+               ctx-&gt;c = 0;                 // カウンタをゼロにする
+           }
+           ctx-&gt;b[ctx-&gt;c++] = ((const uint8_t *) in)[i];
+       }
+   }
+        </pre>
+      </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p28">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p28">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Generate the message digest (size given in init).
    //      Result placed in &#34;out&#34;.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // メッセージダイジェスト (サイズは init で指定) を生成する。
+   //      結果は &#34;out&#34; に置かれる。
         </pre>
       </div>
     </div>
@@ -2579,27 +3060,41 @@ D.2. blake2s.c
         </pre>
       </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p30">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p30">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        ctx-&gt;t[0] += ctx-&gt;c;                // mark last block offset
        if (ctx-&gt;t[0] &lt; ctx-&gt;c)             // carry overflow
            ctx-&gt;t[1]++;                    // high word
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       ctx-&gt;t[0] += ctx-&gt;c;                // 最後のブロックのオフセットをマーク
+       if (ctx-&gt;t[0] &lt; ctx-&gt;c)             // キャリーオーバーフロー
+           ctx-&gt;t[1]++;                    // 上位ワード
+        </pre>
+      </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p31">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p31">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        while (ctx-&gt;c &lt; 64)                 // fill up with zeros
            ctx-&gt;b[ctx-&gt;c++] = 0;
        blake2s_compress(ctx, 1);           // final block flag = 1
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       while (ctx-&gt;c &lt; 64)                 // ゼロで埋めます
+           ctx-&gt;b[ctx-&gt;c++] = 0;
+       blake2s_compress(ctx, 1);           // 最終ブロックフラグ = 1
+        </pre>
+      </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p32">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p32">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        // little endian convert and store
        for (i = 0; i &lt; ctx-&gt;outlen; i++) {
            ((uint8_t *) out)[i] =
@@ -2608,11 +3103,26 @@ D.2. blake2s.c
    }
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       // リトルエンディアンに変換して格納
+       for (i = 0; i &lt; ctx-&gt;outlen; i++) {
+           ((uint8_t *) out)[i] =
+               (ctx-&gt;h[i &gt;&gt; 2] &gt;&gt; (8 * (i &amp; 3))) &amp; 0xFF;
+       }
+   }
+        </pre>
+      </div>
     </div>
-    <div class="row" id="D-2--blake2s-c-p33">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="D-2--blake2s-c-p33">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Convenience function for all-in-one computation.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // 一括で計算するための便利関数。
         </pre>
       </div>
     </div>
@@ -2682,12 +3192,19 @@ Such testing is <span class="kw kw-should">RECOMMENDED</span>, especially when c
         </p>
       </div>
     </div>
-    <div class="row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p3">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p3">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    &lt;CODE BEGINS&gt;
    // test_main.c
    // Self test Modules for BLAKE2b and BLAKE2s -- and a stub main().
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   &lt;CODE BEGINS&gt;
+   // test_main.c
+   // Self test Modules for BLAKE2b and BLAKE2s -- およびスタブの main()。
         </pre>
       </div>
     </div>
@@ -2706,10 +3223,15 @@ Such testing is <span class="kw kw-should">RECOMMENDED</span>, especially when c
         </pre>
       </div>
     </div>
-    <div class="row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p6">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p6">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Deterministic sequences (Fibonacci generator).
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // 決定論的シーケンス (フィボナッチ生成器)。
         </pre>
       </div>
     </div>
@@ -2731,10 +3253,20 @@ Such testing is <span class="kw kw-should">RECOMMENDED</span>, especially when c
         </pre>
       </div>
     </div>
-    <div class="row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p9">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p9">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        for (i = 0; i &lt; len; i++) {         // fill the buf
+           t = a + b;
+           a = b;
+           b = t;
+           out[i] = (t &gt;&gt; 24) &amp; 0xFF;
+       }
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       for (i = 0; i &lt; len; i++) {         // buf を埋めます
            t = a + b;
            a = b;
            b = t;
@@ -2750,16 +3282,21 @@ Such testing is <span class="kw kw-should">RECOMMENDED</span>, especially when c
         </pre>
       </div>
     </div>
-    <div class="row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p11">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p11">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // BLAKE2b self-test validation. Return 0 when OK.
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // BLAKE2bセルフテスト検証。OKなら0を返します。
+        </pre>
+      </div>
     </div>
-    <div class="row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p12">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p12">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    int blake2b_selftest()
    {
        // grand hash of hash results
@@ -2774,6 +3311,22 @@ Such testing is <span class="kw kw-should">RECOMMENDED</span>, especially when c
        const size_t b2b_in_len[6] = { 0, 3, 128, 129, 255, 1024 };
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   int blake2b_selftest()
+   {
+       // ハッシュ結果のグランドハッシュ
+       const uint8_t blake2b_res[32] = {
+           0xC2, 0x3A, 0x78, 0x00, 0xD9, 0x81, 0x23, 0xBD,
+           0x10, 0xF5, 0x06, 0xC6, 0x1E, 0x29, 0xDA, 0x56,
+           0x03, 0xD7, 0x63, 0xB8, 0xBB, 0xAD, 0x2E, 0x73,
+           0x7F, 0x5E, 0x76, 0x5A, 0x7B, 0xCC, 0xD4, 0x75
+       };
+       // パラメータセット
+       const size_t b2b_md_len[4] = { 20, 32, 48, 64 };
+       const size_t b2b_in_len[6] = { 0, 3, 128, 129, 255, 1024 };
+        </pre>
+      </div>
     </div>
     <div class="row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p13">
       <div class="col-sm-12 col-md-12">
@@ -2784,10 +3337,17 @@ Such testing is <span class="kw kw-should">RECOMMENDED</span>, especially when c
         </pre>
       </div>
     </div>
-    <div class="row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p14">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p14">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        // 256-bit hash for testing
+       if (blake2b_init(&amp;ctx, 32, NULL, 0))
+           return -1;
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       // テスト用の256ビットハッシュ
        if (blake2b_init(&amp;ctx, 32, NULL, 0))
            return -1;
         </pre>
@@ -2803,18 +3363,25 @@ Such testing is <span class="kw kw-should">RECOMMENDED</span>, especially when c
         </pre>
       </div>
     </div>
-    <div class="row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p16">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p16">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
                selftest_seq(in, inlen, inlen);     // unkeyed hash
                blake2b(md, outlen, NULL, 0, in, inlen);
                blake2b_update(&amp;ctx, md, outlen);   // hash the hash
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+               selftest_seq(in, inlen, inlen);     // 鍵なしハッシュ
+               blake2b(md, outlen, NULL, 0, in, inlen);
+               blake2b_update(&amp;ctx, md, outlen);   // ハッシュをハッシュする
+        </pre>
+      </div>
     </div>
-    <div class="row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p17">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p17">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
                selftest_seq(key, outlen, outlen);  // keyed hash
                blake2b(md, outlen, key, outlen, in, inlen);
                blake2b_update(&amp;ctx, md, outlen);   // hash the hash
@@ -2822,11 +3389,30 @@ Such testing is <span class="kw kw-should">RECOMMENDED</span>, especially when c
        }
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+               selftest_seq(key, outlen, outlen);  // 鍵付きハッシュ
+               blake2b(md, outlen, key, outlen, in, inlen);
+               blake2b_update(&amp;ctx, md, outlen);   // ハッシュをハッシュする
+           }
+       }
+        </pre>
+      </div>
     </div>
-    <div class="row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p18">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p18">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        // compute and compare the hash of hashes
+       blake2b_final(&amp;ctx, md);
+       for (i = 0; i &lt; 32; i++) {
+           if (md[i] != blake2b_res[i])
+               return -1;
+       }
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       // ハッシュのハッシュを計算して比較する
        blake2b_final(&amp;ctx, md);
        for (i = 0; i &lt; 32; i++) {
            if (md[i] != blake2b_res[i])
@@ -2849,16 +3435,21 @@ Such testing is <span class="kw kw-should">RECOMMENDED</span>, especially when c
         </pre>
       </div>
     </div>
-    <div class="row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p21">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p21">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // BLAKE2s self-test validation. Return 0 when OK.
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // BLAKE2sセルフテスト検証。OKなら0を返します。
+        </pre>
+      </div>
     </div>
-    <div class="row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p22">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p22">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    int blake2s_selftest()
    {
        // Grand hash of hash results.
@@ -2873,6 +3464,22 @@ Such testing is <span class="kw kw-should">RECOMMENDED</span>, especially when c
        const size_t b2s_in_len[6] = { 0,  3,  64, 65, 255, 1024 };
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   int blake2s_selftest()
+   {
+       // ハッシュ結果のグランドハッシュ。
+       const uint8_t blake2s_res[32] = {
+           0x6A, 0x41, 0x1F, 0x08, 0xCE, 0x25, 0xAD, 0xCD,
+           0xFB, 0x02, 0xAB, 0xA6, 0x41, 0x45, 0x1C, 0xEC,
+           0x53, 0xC5, 0x98, 0xB2, 0x4F, 0x4F, 0xC7, 0x87,
+           0xFB, 0xDC, 0x88, 0x79, 0x7F, 0x4C, 0x1D, 0xFE
+       };
+       // パラメータセット。
+       const size_t b2s_md_len[4] = { 16, 20, 28, 32 };
+       const size_t b2s_in_len[6] = { 0,  3,  64, 65, 255, 1024 };
+        </pre>
+      </div>
     </div>
     <div class="row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p23">
       <div class="col-sm-12 col-md-12">
@@ -2883,10 +3490,17 @@ Such testing is <span class="kw kw-should">RECOMMENDED</span>, especially when c
         </pre>
       </div>
     </div>
-    <div class="row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p24">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p24">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        // 256-bit hash for testing.
+       if (blake2s_init(&amp;ctx, 32, NULL, 0))
+           return -1;
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       // テスト用の256ビットハッシュ。
        if (blake2s_init(&amp;ctx, 32, NULL, 0))
            return -1;
         </pre>
@@ -2902,18 +3516,25 @@ Such testing is <span class="kw kw-should">RECOMMENDED</span>, especially when c
         </pre>
       </div>
     </div>
-    <div class="row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p26">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p26">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
                selftest_seq(in, inlen, inlen);     // unkeyed hash
                blake2s(md, outlen, NULL, 0, in, inlen);
                blake2s_update(&amp;ctx, md, outlen);   // hash the hash
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+               selftest_seq(in, inlen, inlen);     // 鍵なしハッシュ
+               blake2s(md, outlen, NULL, 0, in, inlen);
+               blake2s_update(&amp;ctx, md, outlen);   // ハッシュをハッシュする
+        </pre>
+      </div>
     </div>
-    <div class="row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p27">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p27">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
                selftest_seq(key, outlen, outlen);  // keyed hash
                blake2s(md, outlen, key, outlen, in, inlen);
                blake2s_update(&amp;ctx, md, outlen);   // hash the hash
@@ -2921,11 +3542,30 @@ Such testing is <span class="kw kw-should">RECOMMENDED</span>, especially when c
        }
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+               selftest_seq(key, outlen, outlen);  // 鍵付きハッシュ
+               blake2s(md, outlen, key, outlen, in, inlen);
+               blake2s_update(&amp;ctx, md, outlen);   // ハッシュをハッシュする
+           }
+       }
+        </pre>
+      </div>
     </div>
-    <div class="row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p28">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p28">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        // Compute and compare the hash of hashes.
+       blake2s_final(&amp;ctx, md);
+       for (i = 0; i &lt; 32; i++) {
+           if (md[i] != blake2s_res[i])
+               return -1;
+       }
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       // ハッシュのハッシュを計算して比較します。
        blake2s_final(&amp;ctx, md);
        for (i = 0; i &lt; 32; i++) {
            if (md[i] != blake2s_res[i])
@@ -2948,10 +3588,15 @@ Such testing is <span class="kw kw-should">RECOMMENDED</span>, especially when c
         </pre>
       </div>
     </div>
-    <div class="row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p31">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="Appendix-E--BLAKE2b-and-BLAKE2s-Self-Test-Module-C-Source-p31">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    // Test driver.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   // テストドライバ。
         </pre>
       </div>
     </div>

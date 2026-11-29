@@ -1019,9 +1019,9 @@ When there is more than one TPM supported, this container maintains the set of i
         </h2>
       </div>
     </div>
-    <div class="row" id="2-1-1-6--YANG-Module-p1">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="2-1-1-6--YANG-Module-p1">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
 &lt;CODE BEGINS&gt; file &#34;ietf-tpm-remote-attestation@2024-12-05.yang&#34;
 module ietf-tpm-remote-attestation {
   yang-version 1.1;
@@ -1894,6 +1894,1197 @@ module ietf-tpm-remote-attestation {
 
   /****************************************/
   /*   Config and Oper accessible nodes   */
+  /****************************************/
+
+  container rats-support-structures {
+    description
+      &#34;The datastore definition enabling Verifiers or Relying
+       Parties to discover the information necessary to use the
+       remote attestation RPCs appropriately.&#34;;
+    container compute-nodes {
+      if-feature &#34;tpm:mtpm&#34;;
+      description
+        &#34;Holds the set of device subsystems/components in this
+         composite device that support TPM operations.&#34;;
+      list compute-node {
+        key &#34;node-id&#34;;
+        unique &#34;node-name&#34;;
+        config false;
+        min-elements 2;
+        description
+          &#34;A component within this composite device that
+           supports TPM operations.&#34;;
+        leaf node-id {
+          type string;
+          description
+            &#34;ID of the compute node, such as Board Serial Number.&#34;;
+        }
+        leaf node-physical-index {
+          if-feature &#34;hw:entity-mib&#34;;
+          type int32 {
+            range &#34;1..2147483647&#34;;
+          }
+          config false;
+          description
+            &#34;The entPhysicalIndex for the compute node.&#34;;
+          reference
+            &#34;RFC 6933: Entity MIB (Version 4) - entPhysicalIndex&#34;;
+        }
+        leaf node-name {
+          type string;
+          description
+            &#34;Name of the compute node.&#34;;
+        }
+        leaf node-location {
+          type string;
+          description
+            &#34;Location of the compute node, such as slot number.&#34;;
+        }
+      }
+    }
+    container tpms {
+      description
+        &#34;Holds the set of TPMs within an Attester.&#34;;
+      list tpm {
+        key &#34;name&#34;;
+        unique &#34;path&#34;;
+        description
+          &#34;A list of TPMs in this composite device that RATS
+           can be conducted with.&#34;;
+        uses tpm-name;
+        leaf hardware-based {
+          type boolean;
+          config false;
+          mandatory true;
+          description
+            &#34;System-generated indication of whether this is a
+             hardware-based TPM.&#34;;
+        }
+        leaf physical-index {
+          if-feature &#34;hw:entity-mib&#34;;
+          type int32 {
+            range &#34;1..2147483647&#34;;
+          }
+          config false;
+          description
+            &#34;The entPhysicalIndex for the TPM.&#34;;
+          reference
+            &#34;RFC 6933: Entity MIB (Version 4) - entPhysicalIndex&#34;;
+        }
+        leaf path {
+          type string;
+          config false;
+          description
+            &#34;Device path to a unique TPM on a device.  This can
+             change across reboots.&#34;;
+        }
+        leaf compute-node {
+          if-feature &#34;tpm:mtpm&#34;;
+          type compute-node-ref;
+          config false;
+          mandatory true;
+          description
+            &#34;Indicates the compute node measured by this TPM.&#34;;
+        }
+        leaf manufacturer {
+          type string;
+          config false;
+          description
+            &#34;TPM manufacturer name.&#34;;
+        }
+        leaf firmware-version {
+          type identityref {
+            base taa:cryptoprocessor;
+          }
+          mandatory true;
+          description
+            &#34;Identifies the cryptoprocessor API set supported.  This
+             is automatically configured by the device and should not
+             be changed.&#34;;
+        }
+        uses tpm12-hash-algo {
+          when &#34;derived-from-or-self(firmware-version, &#39;taa:tpm12&#39;)&#34;;
+          if-feature &#34;taa:tpm12&#34;;
+          refine &#34;tpm12-hash-algo&#34; {
+            description
+              &#34;The hash algorithm overwrites the default used for
+               PCRs on this TPM1.2-compliant cryptoprocessor.&#34;;
+          }
+        }
+        leaf-list tpm12-pcrs {
+          when &#34;derived-from-or-self(../firmware-version, &#34;
+             + &#34;&#39;taa:tpm12&#39;)&#34;;
+          if-feature &#34;taa:tpm12&#34;;
+          type pcr;
+          description
+            &#34;The PCRs that may be extracted from this TPM1.2-
+             compliant cryptoprocessor.&#34;;
+        }
+        list tpm20-pcr-bank {
+          when &#34;derived-from-or-self(../firmware-version, &#34;
+             + &#34;&#39;taa:tpm20&#39;)&#34;;
+          if-feature &#34;taa:tpm20&#34;;
+          key &#34;tpm20-hash-algo&#34;;
+          description
+            &#34;Specifies the list of PCRs that may be extracted for
+             a specific hash algorithm on this TPM2-compliant
+             cryptoprocessor.  A bank is a set of PCRs that are
+             extended using a particular hash algorithm.&#34;;
+          reference
+            &#34;TPM2.0-Structures:
+             Trusted Platform Module Library Part 2:  Structures,
+             Revision 01.83, https://trustedcomputinggroup.org/
+             wp-content/uploads/TPM-2.0-1.83-Part-2-Structures.pdf,
+             Section 10.9.7&#34;;
+          leaf tpm20-hash-algo {
+            type identityref {
+              base taa:hash;
+            }
+            must &#39;/tpm:rats-support-structures&#39;
+               + &#39;/tpm:attester-supported-algos&#39;
+               + &#39;/tpm:tpm20-hash&#39; {
+              error-message &#34;This platform does not support &#34;
+                          + &#34;tpm20-hash-algo&#34;;
+            }
+            description
+              &#34;The hash scheme actively being used to hash
+               one or more TPM2.0 PCRs.&#34;;
+          }
+          leaf-list pcr-index {
+            type tpm:pcr;
+            description
+              &#34;Defines which TPM2.0 PCRs are available to be
+               extracted.&#34;;
+          }
+        }
+        leaf status {
+          type enumeration {
+            enum operational {
+              value 0;
+              description
+                &#34;The TPM currently is running normally and
+                 is ready to accept and process TPM quotes.&#34;;
+              reference
+                &#34;TPM2.0-Arch: Trusted Platform Module Library
+                 Part 1:  Architecture,
+                 https://trustedcomputinggroup.org/wp-content/
+                 uploads/TPM-2.0-1.83-Part-1-Architecture.pdf,
+                 Section 12&#34;;
+            }
+            enum non-operational {
+              value 1;
+              description
+                &#34;TPM is in a state such as startup or shutdown, which
+                 precludes the processing of TPM quotes.&#34;;
+            }
+          }
+          config false;
+          mandatory true;
+          description
+            &#34;TPM chip self-test status.&#34;;
+        }
+        container certificates {
+          description
+            &#34;The TPM&#39;s certificates, including EK Certificates
+             and Attestation Key Certificates.&#34;;
+          list certificate {
+            key &#34;name&#34;;
+            description
+              &#34;Three types of certificates can be accessed via
+               this statement, including Initial Attestation
+               Key Certificate, Local Attestation Key Certificate, or
+               Endorsement Key Certificate.&#34;;
+            leaf name {
+              type string;
+              description
+                &#34;An arbitrary name uniquely identifying a certificate
+                 associated with a key within a TPM.&#34;;
+            }
+            leaf keystore-ref {
+              if-feature &#34;ks:central-keystore-supported&#34;;
+              if-feature &#34;ks:asymmetric-keys&#34;;
+              type leafref {
+                path &#34;/ks:keystore/ks:asymmetric-keys&#34;
+                   + &#34;/ks:asymmetric-key/ks:name&#34;;
+              }
+              description
+                &#34;A reference to a specific certificate of an
+                 asymmetric key in the keystore.&#34;;
+            }
+            leaf type {
+              type enumeration {
+                enum endorsement-certificate {
+                  value 0;
+                  description
+                    &#34;Endorsement Key (EK) Certificate type.&#34;;
+                  reference
+                    &#34;TPM2.0-Key:
+                     TPM 2.0 Keys for Device Identity and Attestation
+                     https://trustedcomputinggroup.org/wp-content/
+                     uploads/TPM-2p0-Keys-for-Device-Identity-
+                     and-Attestation_v1_r12_pub10082021.pdf,
+                     Section 3.11&#34;;
+                }
+                enum initial-attestation-certificate {
+                  value 1;
+                  description
+                    &#34;Initial Attestation Key (IAK) Certificate
+                     type.&#34;;
+                  reference
+                    &#34;TPM2.0-Key:
+                     TPM 2.0 Keys for Device Identity and Attestation
+                     https://trustedcomputinggroup.org/wp-content/
+                     uploads/TPM-2p0-Keys-for-Device-Identity-
+                     and-Attestation_v1_r12_pub10082021.pdf,
+                     Section 3.2&#34;;
+                }
+                enum local-attestation-certificate {
+                  value 2;
+                  description
+                    &#34;Local Attestation Key (LAK) Certificate type.&#34;;
+                  reference
+                    &#34;TPM2.0-Key:
+                     TPM 2.0 Keys for Device Identity and Attestation
+                     https://trustedcomputinggroup.org/wp-content/
+                     uploads/TPM-2p0-Keys-for-Device-Identity-
+                     and-Attestation_v1_r12_pub10082021.pdf,
+                     Section 3.2&#34;;
+                }
+              }
+              description
+                &#34;Function supported by this certificate from within
+                 the TPM.&#34;;
+            }
+          }
+        }
+      }
+    }
+    container attester-supported-algos {
+      description
+        &#34;Identifies which TPM algorithms are available for use on an
+         attesting platform.&#34;;
+      leaf-list tpm12-asymmetric-signing {
+        when &#34;../../tpm:tpms&#34;
+           + &#34;/tpm:tpm[tpm:firmware-version=&#39;taa:tpm12&#39;]&#34;;
+        if-feature &#34;taa:tpm12&#34;;
+        type identityref {
+          base taa:asymmetric;
+        }
+        description
+          &#34;Platform-supported TPM1.2 asymmetric algorithms.&#34;;
+      }
+      leaf-list tpm12-hash {
+        when &#34;../../tpm:tpms&#34;
+           + &#34;/tpm:tpm[tpm:firmware-version=&#39;taa:tpm12&#39;]&#34;;
+        if-feature &#34;taa:tpm12&#34;;
+        type identityref {
+          base taa:hash;
+        }
+        description
+          &#34;Platform-supported TPM1.2 hash algorithms.&#34;;
+      }
+      leaf-list tpm20-asymmetric-signing {
+        when &#34;../../tpm:tpms&#34;
+           + &#34;/tpm:tpm[tpm:firmware-version=&#39;taa:tpm20&#39;]&#34;;
+        if-feature &#34;taa:tpm20&#34;;
+        type identityref {
+          base taa:asymmetric;
+        }
+        description
+          &#34;Platform-supported TPM2.0 asymmetric algorithms.&#34;;
+      }
+      leaf-list tpm20-hash {
+        when &#34;../../tpm:tpms&#34;
+           + &#34;/tpm:tpm[tpm:firmware-version=&#39;taa:tpm20&#39;]&#34;;
+        if-feature &#34;taa:tpm20&#34;;
+        type identityref {
+          base taa:hash;
+        }
+        description
+          &#34;Platform-supported TPM2.0 hash algorithms.&#34;;
+      }
+    }
+  }
+}
+&lt;CODE ENDS&gt;
+
+                               Figure 1
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+&lt;CODE BEGINS&gt; file &#34;ietf-tpm-remote-attestation@2024-12-05.yang&#34;
+module ietf-tpm-remote-attestation {
+  yang-version 1.1;
+  namespace &#34;urn:ietf:params:xml:ns:yang&#34;
+          + &#34;:ietf-tpm-remote-attestation&#34;;
+  prefix tpm;
+
+  import ietf-yang-types {
+    prefix yang;
+  }
+  import ietf-hardware {
+    prefix hw;
+  }
+  import ietf-keystore {
+    prefix ks;
+  }
+  import ietf-tcg-algs {
+    prefix taa;
+  }
+
+  organization
+    &#34;IETF RATS (Remote ATtestation procedureS) Working Group&#34;;
+  contact
+    &#34;WG Web  : &lt;https://datatracker.ietf.org/wg/rats/&gt;
+     WG List : &lt;mailto:rats@ietf.org&gt;
+     Author  : Eric Voit &lt;evoit@cisco.com&gt;
+     Author  : Henk Birkholz &lt;henk.birkholz@ietf.contact&gt;
+     Author  : Michael Eckel &lt;michael.eckel@sit.fraunhofer.de&gt;
+     Author  : Shwetha Bhandari &lt;shwetha.bhandari@thoughtspot.com&gt;
+     Author  : Bill Sulzen &lt;bsulzen@cisco.com&gt;
+     Author  : Liang Xia (Frank) &lt;frank.xialiang@huawei.com&gt;
+     Author  : Tom Laffey &lt;tom.laffey@hpe.com&gt;
+     Author  : Guy C. Fedorkow &lt;gfedorkow@juniper.net&gt;&#34;;
+  description
+    &#34;A YANG module to enable remote attestation procedures based
+     on TPM 1.2 and TPM 2.0 using a challenge-response
+     interaction model and the Quote primitive operations defined
+     by TPM 1.2 and TPM 2.0.
+
+     The key words &#39;MUST&#39;, &#39;MUST NOT&#39;, &#39;REQUIRED&#39;, &#39;SHALL&#39;, &#39;SHALL
+     NOT&#39;, &#39;SHOULD&#39;, &#39;SHOULD NOT&#39;, &#39;RECOMMENDED&#39;, &#39;NOT RECOMMENDED&#39;,
+     &#39;MAY&#39;, and &#39;OPTIONAL&#39; in this document are to be interpreted as
+     described in BCP 14 (RFC 2119) (RFC 8174) when, and only when,
+     they appear in all capitals, as shown here.
+
+     Copyright (c) 2024 IETF Trust and the persons identified as
+     authors of the code.  All rights reserved.
+
+     Redistribution and use in source and binary forms, with or
+     without modification, is permitted pursuant to, and subject to
+     the license terms contained in, the Revised BSD License set
+     forth in Section 4.c of the IETF Trust&#39;s Legal Provisions
+     Relating to IETF Documents
+     (https://trustee.ietf.org/license-info).
+
+     This version of this YANG module is part of RFC 9684; see the
+     RFC itself for full legal notices.&#34;;
+
+  revision 2024-12-05 {
+    description
+      &#34;Initial version&#34;;
+    reference
+      &#34;RFC 9684: A YANG Data Model for Challenge-Response-Based
+       Remote Attestation (CHARRA) Procedures Using Trusted Platform
+       Modules (TPMs)&#34;;
+  }
+
+  /*****************/
+  /*   Features    */
+  /*****************/
+
+  feature mtpm {
+    description
+      &#34;The device supports the remote attestation of multiple
+       TPM-based cryptoprocessors.&#34;;
+  }
+
+  feature bios {
+    description
+      &#34;The device supports the BIOS logs.&#34;;
+    reference
+      &#34;BIOS-Log:
+       TCG PC Client Platform Firmware Profile Specification,
+       https://trustedcomputinggroup.org/wp-content/uploads/
+       TCG-PC-Client-Platform-Firmware-Profile-Version-1.06-
+       Revision-52_pub-2.pdf, Section 10.4.5.2&#34;;
+  }
+
+  feature ima {
+    description
+      &#34;The device supports Integrity Measurement Architecture logs.
+       Many variants of IMA logs exist in the deployment.  Each
+       encodes the log entry contents as the specific measurements
+       that get hashed into a PCRs as Evidence.  See the reference
+       below for one example of such an encoding.&#34;;
+    reference
+      &#34;CEL:
+       Canonical Event Log Format,
+       https://www.trustedcomputinggroup.org/wp-content/uploads/
+       TCG_IWG_CEL_v1_r0p41_pub.pdf, Section 5.1.6&#34;;
+  }
+
+  feature netequip_boot {
+    description
+      &#34;The device supports the netequip_boot logs.&#34;;
+    reference
+      &#34;RFC 9684: A YANG Data Model for Challenge-Response-Based
+       Remote Attestation (CHARRA) Procedures Using Trusted Platform
+       Modules (TPMs), Appendix B&#34;;
+  }
+
+  /*****************/
+  /*   Typedefs    */
+  /*****************/
+
+  typedef pcr {
+    type uint8 {
+      range &#34;0..31&#34;;
+    }
+    description
+      &#34;Valid index number for a PCR.  A PCR index compliant with
+       TPM 2.0 extends from 0-31.  At this time, a typical TPM would
+       have no more than 32 PCRs.&#34;;
+  }
+
+  typedef compute-node-ref {
+    type leafref {
+      path &#34;/tpm:rats-support-structures/tpm:compute-nodes&#34;
+         + &#34;/tpm:compute-node/tpm:node-id&#34;;
+    }
+    description
+      &#34;This type is used to reference a hardware node.  Note that an
+       implementer might include an alternative leafref pointing to a
+       different YANG module node specifying hardware structures.&#34;;
+  }
+
+  typedef certificate-name-ref {
+    type leafref {
+      path &#34;/tpm:rats-support-structures/tpm:tpms/tpm:tpm&#34;
+         + &#34;/tpm:certificates/tpm:certificate/tpm:name&#34;;
+    }
+    description
+      &#34;A type that allows identification of a TPM-based
+       certificate.&#34;;
+  }
+
+  /******************/
+  /*   Identities   */
+  /******************/
+
+  identity attested_event_log_type {
+    description
+      &#34;Base identity allowing categorization of the reasons why an
+       attested measurement has been taken on an Attester.&#34;;
+  }
+
+  identity ima {
+    base attested_event_log_type;
+    description
+      &#34;An event type recorded in IMA.&#34;;
+  }
+
+  identity bios {
+    base attested_event_log_type;
+    description
+      &#34;An event type associated with BIOS/UEFI.&#34;;
+  }
+
+  identity netequip_boot {
+    base attested_event_log_type;
+    description
+      &#34;An event type associated with Network Equipment Boot.&#34;;
+  }
+
+  /*****************/
+  /*   Groupings   */
+  /*****************/
+
+  grouping tpm20-hash-algo {
+    description
+      &#34;The cryptographic algorithm used to hash the PCRs compliant
+       with TPM 2.0.  This must be from the list of platform-
+       supported options.&#34;;
+    leaf tpm20-hash-algo {
+      type identityref {
+        base taa:hash;
+      }
+      must &#39;. = /tpm:rats-support-structures&#39;
+         + &#39;/tpm:attester-supported-algos/tpm:tpm20-hash&#39; {
+        error-message &#34;This platform does not support &#34;
+                    + &#34;tpm20-hash-algo&#34;;
+      }
+      description
+        &#34;The hash scheme that is used to hash a PCR compliant with
+         TPM 2.0.  This must be one of those supported by a platform.
+         Where this object does not appear, the default value of
+         &#39;taa:TPM_ALG_SHA256&#39; will apply.&#34;;
+    }
+  }
+
+  grouping tpm12-hash-algo {
+    description
+      &#34;The cryptographic algorithm used to hash the PCRs compliant
+       with TPM 1.2.&#34;;
+    leaf tpm12-hash-algo {
+      type identityref {
+        base taa:hash;
+      }
+      must &#39;. = /tpm:rats-support-structures&#39;
+         + &#39;/tpm:attester-supported-algos/tpm:tpm12-hash&#39; {
+        error-message &#34;This platform does not support &#34;
+                    + &#34;tpm12-hash-algo&#34;;
+      }
+      description
+        &#34;The hash scheme that is used to hash a PCR compliant with
+         TPM 1.2.  This MUST be one of those supported by a platform.
+         Where this object does not appear, the default value of
+         &#39;taa:TPM_ALG_SHA1&#39; will apply.&#34;;
+    }
+  }
+
+  grouping nonce {
+    description
+      &#34;A random number intended to guarantee freshness and for use
+       as part of a replay-detection mechanism.&#34;;
+    leaf nonce-value {
+      type binary;
+      mandatory true;
+      description
+        &#34;A cryptographically generated random number that should
+         not be predictable prior to its issuance from a random
+         number generation function.  The random number MUST be
+         derived from an entropy source external to the Attester.
+
+         Note that a nonce sent into a TPM will typically be 160 or
+         256 binary digits long.  (This is 20 or 32 bytes.)  So if
+         fewer binary digits are sent, this nonce object will be
+         padded with leading zeros within Quotes returned from the
+         TPM.  Additionally, if more bytes are sent, the nonce will
+         be trimmed to the most significant binary digits.&#34;;
+    }
+  }
+
+  grouping tpm12-pcr-selection {
+    description
+      &#34;A Verifier can request one or more PCR values using its
+       individually created Attestation Key Certificate (AC).
+       The corresponding selection filter is represented in this
+       grouping.&#34;;
+    leaf-list pcr-index {
+      type pcr;
+      description
+        &#34;The numbers/indexes of the PCRs.  In addition, any selection
+         of PCRs MUST verify that the set of PCRs requested are a
+         subset of the set of PCRs exposed in the leaf-list
+         /tpm:rats-support-structures
+         /tpm:tpms/tpm:tpm[name=current()]/tpm:tpm12-pcrs&#34;;
+    }
+  }
+
+  grouping tpm20-pcr-selection {
+    description
+      &#34;A Verifier can acquire one or more PCR values, which are
+       hashed together in a TPM2B_DIGEST coming from the TPM2.
+       The selection list of desired PCRs and the hash algorithm
+       is represented in this grouping.&#34;;
+    list tpm20-pcr-selection {
+      unique &#34;tpm20-hash-algo&#34;;
+      description
+        &#34;Specifies the list of PCRs and hash algorithms that can be
+         returned within a TPM2B_DIGEST.&#34;;
+      reference
+        &#34;TPM2.0-Structures:
+         Trusted Platform Module Library Part 2:  Structures,
+         Revision 01.83, https://trustedcomputinggroup.org/
+         wp-content/uploads/TPM-2.0-1.83-Part-2-Structures.pdf,
+         Section 10.9.7&#34;;
+      uses tpm20-hash-algo;
+      leaf-list pcr-index {
+        type pcr;
+        description
+          &#34;The numbers of the PCRs that are being tracked
+           with a hash based on the tpm20-hash-algo.  In addition,
+           any selection of PCRs MUST verify that the set of PCRs
+           requested are a subset of the set of selected PCR indexes
+           available for that specific TPM.&#34;;
+      }
+    }
+  }
+
+  grouping certificate-name-ref {
+    description
+      &#34;Identifies a certificate in a keystore.&#34;;
+    leaf certificate-name {
+      type certificate-name-ref;
+      mandatory true;
+      description
+        &#34;Identifies a certificate in a keystore.&#34;;
+    }
+  }
+
+  grouping tpm-name {
+    description
+      &#34;A unique TPM on a device.&#34;;
+    leaf name {
+      type string;
+      description
+        &#34;Unique system-generated name for a TPM on a device.&#34;;
+    }
+  }
+
+  grouping node-uptime {
+    description
+      &#34;Uptime in seconds of the node.&#34;;
+    leaf up-time {
+      type uint32;
+      description
+        &#34;Uptime in seconds of this node reporting its data.&#34;;
+    }
+  }
+
+  grouping tpm12-attestation {
+    description
+      &#34;Contains an instance of cryptoprocessor measurements signed
+       according to TPM 1.2.  It is supplemented by unsigned
+       Attester information.&#34;;
+    uses node-uptime;
+    leaf pcr-data {
+      type binary;
+      description
+        &#34;The value created and signed for the quote
+         (type TPM_PCR_INFO_SHORT), i.e., the &#39;pcrData&#39; part of
+          a TPM1.2 Quote2 operation result.&#34;;
+      reference
+        &#34;TPM1.2-Commands:
+         TPM Main Part 3 Commands, Rev116,
+         https://trustedcomputinggroup.org/wp-content/uploads
+         /TPM-Main-Part-3-Commands_v1.2_rev116_01032011.pdf,
+         Section 16.5&#34;;
+    }
+    leaf version-info {
+      type binary;
+      description
+        &#34;The version info (type TPM_CAP_VERSION_INFO),
+         i.e., the &#39;versionInfo&#39; part of a TPM1.2 Quote2
+         operation result.&#34;;
+      reference
+        &#34;TPM1.2-Commands:
+         TPM Main Part 3 Commands, Rev116,
+         https://trustedcomputinggroup.org/wp-content/uploads
+         /TPM-Main-Part-3-Commands_v1.2_rev116_01032011.pdf,
+         Section 16.5&#34;;
+    }
+    leaf sig {
+      type binary;
+      description
+        &#34;The signature generated across the signed data,
+         i.e., the &#39;sig&#39; part of a TPM1.2 Quote2 operation
+         result.&#34;;
+      reference
+        &#34;TPM1.2-Commands:
+         TPM Main Part 3 Commands, Rev116,
+         https://trustedcomputinggroup.org/wp-content/uploads
+         /TPM-Main-Part-3-Commands_v1.2_rev116_01032011.pdf,
+         Section 16.5&#34;;
+    }
+  }
+
+  grouping tpm20-attestation {
+    description
+      &#34;Contains an instance of cryptoprocessor measurements signed
+       according to TPM 2.0.  It is supplemented by unsigned
+       Attester information.&#34;;
+    leaf quote-data {
+      type binary;
+      mandatory true;
+      description
+        &#34;A hash of the latest PCR values (and the hash algorithm
+         used) that have been returned from an Attester for the
+         selected PCRs and hash algorithms.&#34;;
+      reference
+        &#34;TPM2.0-Structures:
+         Trusted Platform Module Library Part 2:  Structures,
+         Revision 01.83, https://trustedcomputinggroup.org/
+         wp-content/uploads/TPM-2.0-1.83-Part-2-Structures.pdf,
+         Section 10.12.1&#34;;
+    }
+    leaf quote-signature {
+      type binary;
+      description
+        &#34;Quote signature returned by TPM Quote.  The signature was
+         generated using the key associated with the
+         certificate &#39;name&#39;.&#34;;
+      reference
+        &#34;TPM2.0-Structures:
+         Trusted Platform Module Library Part 2:  Structures,
+         Revision 01.83, https://trustedcomputinggroup.org/
+         wp-content/uploads/TPM-2.0-1.83-Part-2-Structures.pdf,
+         Section 11.2.1&#34;;
+    }
+    uses node-uptime;
+    list unsigned-pcr-values {
+      description
+        &#34;PCR values in each PCR bank.  This might appear redundant
+         with the TPM2B_DIGEST, but that digest is calculated across
+         multiple PCRs.  Having to verify across multiple PCRs does
+         not necessarily make it easy for a Verifier to appraise just
+         the minimum set of PCR information that has changed since
+         the last received TPM2B_DIGEST.  Put another way, why should
+         a Verifier reconstruct the proper value of all PCR Quotes
+         when only a single PCR has changed?
+         To help this happen, if the Attester does know specific PCR
+         values, the Attester can provide these individual values via
+         &#39;unsigned-pcr-values&#39;.  By comparing this information to
+         what has previously been validated, it is possible for a
+         Verifier to confirm the Attester&#39;s signature while
+         eliminating significant processing.  Note that there should
+         never be a result where an unsigned PCR value differs from
+         what may be reconstructed from within the PCR quote and
+         the event logs.
+         If there is a difference, a signed result that has been
+         verified from retrieved logs is considered definitive.&#34;;
+      uses tpm20-hash-algo;
+      list pcr-values {
+        key &#34;pcr-index&#34;;
+        description
+          &#34;List of one PCR bank.&#34;;
+        leaf pcr-index {
+          type pcr;
+          description
+            &#34;PCR index number.&#34;;
+        }
+        leaf pcr-value {
+          type binary;
+          description
+            &#34;PCR value.&#34;;
+          reference
+            &#34;TPM2.0-Structures:
+             Trusted Platform Module Library Part 2:  Structures,
+             Revision 01.83, https://trustedcomputinggroup.org/
+             wp-content/uploads/TPM-2.0-1.83-Part-2-Structures.pdf,
+             Section 10.9.7&#34;;
+        }
+      }
+    }
+  }
+
+  grouping log-identifier {
+    description
+      &#34;Identifier for type of log to be retrieved.&#34;;
+    leaf log-type {
+      type identityref {
+        base attested_event_log_type;
+      }
+      mandatory true;
+      description
+        &#34;The corresponding identity of the measurement log type.&#34;;
+    }
+  }
+
+  grouping boot-event-log {
+    description
+      &#34;Defines a specific instance of an event log entry
+       and corresponding to the information used to
+       extend the PCR.&#34;;
+    leaf event-number {
+      type uint32;
+      description
+        &#34;Unique event number of this event, which monotonically
+         increases within a given event log.  The maximum event
+         number should not be reached, nor is wrapping back to
+         an earlier number supported.&#34;;
+    }
+    leaf event-type {
+      type uint32;
+      description
+        &#34;BIOS log event type.&#34;;
+      reference
+        &#34;BIOS-Log:
+         TCG PC Client Platform Firmware Profile Specification,
+         https://trustedcomputinggroup.org/wp-content/uploads/
+         TCG-PC-Client-Platform-Firmware-Profile-Version-1.06-
+         Revision-52_pub-2.pdf, Section 10.4.1&#34;;
+    }
+    leaf pcr-index {
+      type pcr;
+      description
+        &#34;Defines the PCR index that this event extended.&#34;;
+    }
+    list digest-list {
+      description
+        &#34;Hash of event data.&#34;;
+      leaf hash-algo {
+        type identityref {
+          base taa:hash;
+        }
+        description
+          &#34;The hash scheme that is used to compress the event data in
+           each of the leaf-list digest items.&#34;;
+      }
+      leaf-list digest {
+        type binary;
+        description
+          &#34;The hash of the event data using the algorithm of the
+           &#39;hash-algo&#39; against &#39;event data&#39;.&#34;;
+      }
+    }
+    leaf event-size {
+      type uint32;
+      description
+        &#34;Size of the event data.&#34;;
+    }
+    leaf-list event-data {
+      type binary;
+      description
+        &#34;The event data.  This is a binary structure
+         of size &#39;event-size&#39;. For more on what
+         might be recorded within this object
+         see BIOS-Log, Section 10, which details
+         viable events that might be recorded.&#34;;
+      reference
+        &#34;BIOS-Log:
+         TCG PC Client Platform Firmware Profile Specification,
+         https://trustedcomputinggroup.org/wp-content/uploads/
+         TCG-PC-Client-Platform-Firmware-Profile-Version-1.06-
+         Revision-52_pub-2.pdf, Section 10&#34;;
+    }
+  }
+
+  grouping bios-event-log {
+    description
+      &#34;Measurement log created by the BIOS/UEFI.&#34;;
+    list bios-event-entry {
+      key &#34;event-number&#34;;
+      description
+        &#34;Ordered list of the TCG-described event log
+         that extended the PCRs in the order they
+         were logged.&#34;;
+      uses boot-event-log;
+    }
+  }
+
+  grouping ima-event {
+    description
+      &#34;Defines a hash log extend event for IMA measurements.&#34;;
+    reference
+      &#34;CEL:
+       Canonical Event Log Format,
+       https://www.trustedcomputinggroup.org/wp-content/uploads/
+       TCG_IWG_CEL_v1_r0p41_pub.pdf, Section 4.3&#34;;
+    leaf event-number {
+      type uint64;
+      description
+        &#34;Unique event number of this event, which monotonically
+         increases.  The maximum event number should not be
+         reached, nor is wrapping back to an earlier number
+         supported.&#34;;
+    }
+    leaf ima-template {
+      type string;
+      description
+        &#34;Name of the template used for event logs,
+         e.g., ima, ima-ng, ima-sig.&#34;;
+    }
+    leaf filename-hint {
+      type string;
+      description
+        &#34;File name (including the path) that was measured.&#34;;
+    }
+    leaf filedata-hash {
+      type binary;
+      description
+        &#34;Hash of filedata as updated based upon the
+         filedata-hash-algorithm.&#34;;
+    }
+    leaf filedata-hash-algorithm {
+      type string;
+      description
+        &#34;Algorithm used for filedata-hash.&#34;;
+    }
+    leaf template-hash-algorithm {
+      type string;
+      description
+        &#34;Algorithm used for template-hash.&#34;;
+    }
+    leaf template-hash {
+      type binary;
+      description
+        &#34;hash(filedata-hash, filename-hint)&#34;;
+    }
+    leaf pcr-index {
+      type pcr;
+      description
+        &#34;Defines the PCR index that this event extended.&#34;;
+    }
+    leaf signature {
+      type binary;
+      description
+        &#34;Digital file signature that provides a
+         fingerprint for the file being measured.&#34;;
+    }
+  }
+
+  grouping ima-event-log {
+    description
+      &#34;Measurement log created by IMA.&#34;;
+    list ima-event-entry {
+      key &#34;event-number&#34;;
+      description
+        &#34;Ordered list of IMA event logs by event-number.&#34;;
+      uses ima-event;
+    }
+  }
+
+  grouping network-equipment-boot-event-log {
+    description
+      &#34;Measurement log created by Network Equipment Boot.  The
+       Network Equipment Boot format is identical to the IMA
+       format.  In contrast to the IMA log, the Network Equipment
+       Boot log includes every measurable event from an Attester,
+       including the boot stages of BIOS, Bootloader, etc. In
+       essence, the scope of events represented in this format
+       combines the scope of BIOS events and IMA events.&#34;;
+    list boot-event-entry {
+      key &#34;event-number&#34;;
+      description
+        &#34;Ordered list of Network Equipment Boot event logs
+         by event-number, using the IMA event format.&#34;;
+      uses ima-event;
+    }
+  }
+
+  grouping event-logs {
+    description
+      &#34;A selector for the log and its type.&#34;;
+    choice attested_event_log_type {
+      mandatory true;
+      description
+        &#34;Event log type determines the event log&#39;s content.&#34;;
+      case bios {
+        if-feature &#34;bios&#34;;
+        description
+          &#34;BIOS/UEFI event logs.&#34;;
+        container bios-event-logs {
+          description
+            &#34;BIOS/UEFI event logs.&#34;;
+          uses bios-event-log;
+        }
+      }
+      case ima {
+        if-feature &#34;ima&#34;;
+        description
+          &#34;IMA event logs.&#34;;
+        container ima-event-logs {
+          description
+            &#34;IMA event logs.&#34;;
+          uses ima-event-log;
+        }
+      }
+      case netequip_boot {
+        if-feature &#34;netequip_boot&#34;;
+        description
+          &#34;Network Equipment Boot event logs.&#34;;
+        container boot-event-logs {
+          description
+            &#34;Network Equipment Boot event logs.&#34;;
+          uses network-equipment-boot-event-log;
+        }
+      }
+    }
+  }
+
+  /**********************/
+  /*   RPC operations   */
+  /**********************/
+
+  rpc tpm12-challenge-response-attestation {
+    if-feature &#34;taa:tpm12&#34;;
+    description
+      &#34;This RPC accepts the input for TSS TPM 1.2 commands made to
+       the attesting device.&#34;;
+    input {
+      container tpm12-attestation-challenge {
+        description
+          &#34;This container includes every information element defined
+           in the reference challenge-response interaction model for
+           remote attestation.  Corresponding values are based on
+           TPM 1.2 structure definitions&#34;;
+        uses tpm12-pcr-selection;
+        uses nonce;
+        leaf-list certificate-name {
+          if-feature &#34;tpm:mtpm&#34;;
+          type certificate-name-ref;
+          must &#34;/tpm:rats-support-structures/tpm:tpms&#34;
+             + &#34;/tpm:tpm[tpm:firmware-version=&#39;taa:tpm12&#39;]&#34;
+             + &#34;/tpm:certificates/&#34;
+             + &#34;/tpm:certificate[name=current()]&#34; {
+            error-message &#34;Not an available TPM1.2 AIK certificate.&#34;;
+          }
+          description
+            &#34;When populated, the RPC will only get a Quote for the
+             TPMs associated with these certificate(s).&#34;;
+        }
+      }
+    }
+    output {
+      list tpm12-attestation-response {
+        unique &#34;certificate-name&#34;;
+        description
+          &#34;The binary output of TPM 1.2 TPM_Quote/TPM_Quote2,
+           including the PCR selection and other associated
+           attestation evidence metadata.&#34;;
+        uses certificate-name-ref {
+          description
+            &#34;Certificate associated with this tpm12-attestation.&#34;;
+        }
+        uses tpm12-attestation;
+      }
+    }
+  }
+
+  rpc tpm20-challenge-response-attestation {
+    if-feature &#34;taa:tpm20&#34;;
+    description
+      &#34;This RPC accepts the input for TSS TPM 2.0 commands of the
+       managed device.  Composite devices may contain several TPMs;
+       /hardware/component/physical-index from the hardware
+       management YANG module is used to refer to dedicated TPMs in
+       composite devices; however, devices without TPMs are not
+       covered.&#34;;
+    input {
+      container tpm20-attestation-challenge {
+        description
+          &#34;This container includes every information element defined
+           in the reference challenge-response interaction model for
+           remote attestation.  Corresponding values are based on
+           TPM 2.0 structure definitions.&#34;;
+        uses nonce;
+        uses tpm20-pcr-selection;
+        leaf-list certificate-name {
+          if-feature &#34;tpm:mtpm&#34;;
+          type certificate-name-ref;
+          must &#34;/tpm:rats-support-structures/tpm:tpms&#34;
+             + &#34;/tpm:tpm[tpm:firmware-version=&#39;taa:tpm20&#39;]&#34;
+             + &#34;/tpm:certificates/&#34;
+             + &#34;/tpm:certificate[name=current()]&#34; {
+            error-message &#34;Not an available TPM2.0 AIK certificate.&#34;;
+          }
+          description
+            &#34;When populated, the RPC will only get a Quote for the
+             TPMs associated with the certificates.&#34;;
+        }
+      }
+    }
+    output {
+      list tpm20-attestation-response {
+        unique &#34;certificate-name&#34;;
+        description
+          &#34;The binary output of TPM2_Quote from one TPM of the
+           node which is identified by node-id:  an attestation
+           structure (TPMS_ATTEST), including a length, and a
+           signature (TPMT_SIGNATURE) over that structure.&#34;;
+        reference
+          &#34;TPM2.0-Structures:
+           Trusted Platform Module Library Part 2:  Structures,
+           Revision 01.83, https://trustedcomputinggroup.org/
+           wp-content/uploads/TPM-2.0-1.83-Part-2-Structures.pdf,
+           Section 10.12.12&#34;;
+        uses certificate-name-ref {
+          description
+            &#34;Certificate associated with this tpm20-attestation.&#34;;
+        }
+        uses tpm20-attestation;
+      }
+    }
+  }
+
+  rpc log-retrieval {
+    description
+      &#34;Log entries are identified either via indices or by providing
+       the last line received.  The number of lines returned can be
+       limited.  The type of log is a choice that can be augmented.&#34;;
+    input {
+      uses log-identifier;
+      list log-selector {
+        description
+          &#34;Only log entries that meet all of the provided selection
+           criteria are to be returned by the RPC output.&#34;;
+        leaf-list name {
+          type string;
+          description
+            &#34;Name of one or more unique TPMs on a device.  If this
+             object exists, a selection should pull only the objects
+             related to these TPM(s).  If it does not exist, all
+             qualifying TPMs that are &#39;hardware-based&#39; equals true
+             on the device are selected.  When this selection
+             criteria is provided, it will be considered as a logical
+             AND with any other selection criteria provided.&#34;;
+        }
+        choice index-type {
+          description
+            &#34;Last log entry received, log index number, or
+             timestamp.&#34;;
+          case last-entry {
+            description
+              &#34;The last entry of the log already retrieved.&#34;;
+            leaf last-entry-value {
+              type binary;
+              description
+                &#34;Content of a log event that matches 1:1 with a
+                 unique event record contained within the log.  Log
+                 entries after this will be passed to the
+                 requester.  Note: if log entry values are not
+                 unique, this MUST return an error.&#34;;
+            }
+          }
+          case index {
+            description
+              &#34;Numeric index of the last log entry retrieved, or
+               zero.&#34;;
+            leaf last-index-number {
+              type uint64;
+              description
+                &#34;The last numeric index number of a log entry.
+                 Zero means to start at the beginning of the log.
+                 Entries after this will be passed to the
+                 requester.&#34;;
+            }
+          }
+          case timestamp {
+            leaf timestamp {
+              type yang:date-and-time;
+              description
+                &#34;Timestamp from which to start the extraction.  The
+                 next log entry after this timestamp is to
+                 be sent.&#34;;
+            }
+            description
+              &#34;Timestamp from which to start the extraction.&#34;;
+          }
+        }
+        leaf log-entry-quantity {
+          type uint16;
+          description
+            &#34;The number of log entries to be returned. If omitted, it
+             means all of them.&#34;;
+        }
+      }
+    }
+    output {
+      container system-event-logs {
+        description
+          &#34;The requested data of the measurement event logs.&#34;;
+        list node-data {
+          unique &#34;name&#34;;
+          description
+            &#34;Event logs of a node in a distributed system
+             identified by the node name.&#34;;
+          uses tpm-name;
+          uses node-uptime;
+          container log-result {
+            description
+              &#34;The requested entries of the corresponding log.&#34;;
+            uses event-logs;
+          }
+        }
+      }
+    }
+  }
+
+  /****************************************/
+  /*   Config と Oper からアクセス可能なノード   */
   /****************************************/
 
   container rats-support-structures {
