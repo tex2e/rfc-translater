@@ -17,6 +17,7 @@ from ...infrastructure.repository.rfcjsontransrepository import IRfcJsonTransRep
 from ...infrastructure.repository.rfcjsondatasummaryrepository import IRfcJsonDataSummaryRepository
 from ...infrastructure.repository.rfchtmlrepository import IRfcHtmlRepository
 from .rfc_toc import make_toc_rows, section_number, toc_section_targets
+from . import mono_table
 
 
 def make_html(rfc: IRfc,
@@ -278,6 +279,16 @@ class RfcHtmlHelper:
         tmp = re.sub(r'[. ]', '-', tmp)
         tmp = re.sub(r'[^-a-zA-Z0-9]', '', tmp)
         return tmp
+
+    @staticmethod
+    def mono_has_table(text: str) -> bool:
+        """mono 段落の訳文に罫線の表があるか（表示のときに <table> へ組み直す）"""
+        return mono_table.has_table(text)
+
+    @staticmethod
+    def render_mono_ja(text: str, indent: int, is_draft: bool = False) -> str:
+        """mono 段落の訳文を、罫線の表は <table>、それ以外は <pre> にした HTML"""
+        return mono_table.render(text, indent, lambda s: RfcHtmlHelper.link_rfc_refs(s, is_draft))
 
     @staticmethod
     def indent(text: str, prefix: str) -> str:

@@ -387,6 +387,29 @@ def ambiguous_lowers(en_clean):
     return {k for k, v in by_lower.items() if len(v) > 1}
 
 
+def mono_translated_parts(en, ja):
+    """mono 段落 (コメント・表のセルだけを訳した図表) から、訳した部分の原文と訳文を取り出す。
+
+    行ごとに空白区切りの語で差分を取り、訳文で置き換わった部分だけを返す。
+    コードや表の値など、原文のまま残っている部分は検査の対象にしない。
+    """
+    import difflib
+    en_parts, ja_parts = [], []
+    for e, j in zip(en.split("\n"), ja.split("\n")):
+        if e == j:
+            continue
+        et, jt = e.split(), j.split()
+        sm = difflib.SequenceMatcher(a=et, b=jt, autojunk=False)
+        for op, a1, a2, b1, b2 in sm.get_opcodes():
+            if op == "equal":
+                continue
+            if a2 > a1:
+                en_parts.append(" ".join(et[a1:a2]))
+            if b2 > b1:
+                ja_parts.append(" ".join(jt[b1:b2]))
+    return " ".join(en_parts), " ".join(ja_parts)
+
+
 def check_identifier_case(en, ja):
     """E001: 原文のCamelCase識別子が、訳文で異なる大小文字表記になっていないか。
 
@@ -1595,6 +1618,11 @@ def lint_file(path, enabled):
             if len(en_lines) != len(ja_lines):
                 findings.append(Finding("E016", path, rfc, i,
                                         f"mono段落の行数が原文 {len(en_lines)} 行・訳文 {len(ja_lines)} 行で一致しない", en, ja))
+        if is_mono:
+            # コードや表の値は原文のまま残るので、訳した部分だけを比べる
+            en, ja = mono_translated_parts(en, ja)
+            if not en or not ja:
+                continue
 
         # --- 複合識別子 ---
         # 参考文献など日本語を含まない段落でも、区切り文字や大小文字が壊れて

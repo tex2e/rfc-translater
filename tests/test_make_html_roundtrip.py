@@ -77,8 +77,10 @@ def normalize(paragraph):
     raw = bool(paragraph.get(RfcJsonElem.Contents.RAW))
     mono = bool(paragraph.get(RfcJsonElem.Contents.MONO))
     if mono:
-        text = paragraph[RfcJsonElem.Contents.TEXT].strip('\n')
-        ja = paragraph[RfcJsonElem.Contents.JA].strip('\n')
+        # 表示位置（indent と行頭の空白の合計）が同じなら同じとみなす
+        pad = ' ' * paragraph.get(RfcJsonElem.Contents.INDENT, 0)
+        text = textwrap.indent(paragraph[RfcJsonElem.Contents.TEXT].strip('\n'), pad)
+        ja = textwrap.indent(paragraph[RfcJsonElem.Contents.JA].strip('\n'), pad)
     elif raw:
         text = textwrap.dedent(paragraph[RfcJsonElem.Contents.TEXT].strip('\n')).strip('\n')
         ja = ''
@@ -89,7 +91,7 @@ def normalize(paragraph):
     return {
         'text': text,
         'ja': ja,
-        'indent': paragraph.get(RfcJsonElem.Contents.INDENT, 0) if not raw and not section_title else None,
+        'indent': paragraph.get(RfcJsonElem.Contents.INDENT, 0) if not raw and not mono and not section_title else None,
         'raw': raw,
         'mono': mono,
         'section_title': section_title,

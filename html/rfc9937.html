@@ -1089,9 +1089,9 @@ PRR アルゴリズムの初期化手順の完全なシーケンスは次のと�
         </p>
       </div>
     </div>
-    <div class="row" id="6-1--Initialization-Steps-p6">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="6-1--Initialization-Steps-p6">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
       ssthresh = CongCtrlAlg()      // Target flight size in recovery
       prr_delivered = 0             // Total bytes delivered in recovery
       prr_out = 0                   // Total bytes sent in recovery
@@ -1102,6 +1102,21 @@ PRR アルゴリズムの初期化手順の完全なシーケンスは次のと�
       // Include the (common) case of selectively ACKed bytes:
       RecoverFS += (bytes newly SACKed)
       // Include the (rare) case of cumulatively ACKed bytes:
+      RecoverFS += (bytes newly cumulatively acknowledged)
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+      ssthresh = CongCtrlAlg()      // リカバリ中の目標フライトサイズ
+      prr_delivered = 0             // リカバリ中に配信された合計バイト数
+      prr_out = 0                   // リカバリ中に送信された合計バイト数
+      RecoverFS = SND.NXT - SND.UNA
+      // リカバリに入る前にSACKされたバイトは、
+      // リカバリ中に配送済みとしてマークされません:
+      RecoverFS -= (bytes SACKed in scoreboard)
+      // 選択的に ACK されたバイトの (一般的な) ケースを含める:
+      RecoverFS += (bytes newly SACKed)
+      // 累積的に ACK されたバイトの (まれな) ケースを含める:
       RecoverFS += (bytes newly cumulatively acknowledged)
         </pre>
       </div>
@@ -1190,9 +1205,9 @@ ACK ごとの PRR アルゴリズム ステップの完全なシーケンスは�
         </p>
       </div>
     </div>
-    <div class="row" id="6-2--Per-ACK-Steps-p7">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="6-2--Per-ACK-Steps-p7">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
       if (DeliveredData is 0)
          Return
 
@@ -1220,6 +1235,40 @@ ACK ごとの PRR アルゴリズム ステップの完全なシーケンスは�
 
       if (prr_out is 0 AND SndCnt is 0) {
          // Force a fast retransmit upon entering recovery
+         SndCnt = SMSS
+      }
+      cwnd = inflight + SndCnt
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+      if (DeliveredData is 0)
+         Return
+
+
+      prr_delivered += DeliveredData
+      inflight = (estimated volume of in-flight data)
+      SafeACK = (SND.UNA advances and no further loss indicated)
+      if (inflight &gt; ssthresh) {
+         // 比例レート削減
+         // ここでは整数除算を使い、切り上げます:
+         #define DIV_ROUND_UP(n, d) (((n) + (d) - 1) / (d))
+         out = DIV_ROUND_UP(prr_delivered * ssthresh, RecoverFS)
+         SndCnt = out - prr_out
+      } else {
+         // デフォルトでは PRR-CRB
+         SndCnt = MAX(prr_delivered - prr_out, DeliveredData)
+         if (SafeACK) {
+            // 回復が順調に進んでいるときは PRR-SSRB
+            SndCnt += SMSS
+         }
+         // 許される範囲で追いつこうとする
+         SndCnt = MIN(ssthresh - inflight, SndCnt)
+      }
+
+
+      if (prr_out is 0 AND SndCnt is 0) {
+         // リカバリ開始時にファストリトランスミットを強制する
          SndCnt = SMSS
       }
       cwnd = inflight + SndCnt

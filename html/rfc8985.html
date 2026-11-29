@@ -1919,14 +1919,33 @@ RACK_update_reo_wnd（）：
         </p>
       </div>
     </div>
-    <div class="row" id="6-2--Upon-Receiving-an-ACK-p29">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="6-2--Upon-Receiving-an-ACK-p29">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        /* DSACK-based reordering window adaptation */
        If RACK.dsack_round is not None AND
           SND.UNA &gt;= RACK.dsack_round:
            RACK.dsack_round = None
        /* Grow the reordering window per round that sees DSACK.
+          Reset the window after 16 DSACK-free recoveries */
+       If RACK.dsack_round is None AND
+          any DSACK option is present on latest received ACK:
+           RACK.dsack_round = SND.NXT
+           RACK.reo_wnd_mult += 1
+           RACK.reo_wnd_persist = 16
+       Else if exiting Fast or RTO recovery:
+           RACK.reo_wnd_persist -= 1
+           If RACK.reo_wnd_persist &lt;= 0:
+               RACK.reo_wnd_mult = 1
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       /* DSACK に基づくリオーダリングウィンドウの適応 */
+       If RACK.dsack_round is not None AND
+          SND.UNA &gt;= RACK.dsack_round:
+           RACK.dsack_round = None
+       /* DSACK を観測したラウンドごとに、並べ替えウィンドウを拡大する。
           Reset the window after 16 DSACK-free recoveries */
        If RACK.dsack_round is None AND
           any DSACK option is present on latest received ACK:
@@ -2449,9 +2468,9 @@ TLP_send_probe（）：
         </p>
       </div>
     </div>
-    <div class="row" id="7-3--Sending-a-Loss-Probe-upon-PTO-Expiration-p11">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="7-3--Sending-a-Loss-Probe-upon-PTO-Expiration-p11">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
        If TLP.end_seq is None and
           Sender has taken a new RTT sample since last probe or
           the start of connection:
@@ -2465,6 +2484,28 @@ TLP_send_probe（）：
               Increase FlightSize by Segment length
            Else:
               /* Retransmit the highest-sequence Segment sent */
+              Segment = send buffer segment ending at SND.NXT
+              Transmit Segment
+              RACK_retransmit_data(Segment)
+              TLP.end_seq = SND.NXT
+              TLP.is_retrans = true
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+       If TLP.end_seq is None and
+          Sender has taken a new RTT sample since last probe or
+          the start of connection:
+           TLP.is_retrans = false
+           Segment = send buffer segment starting at SND.NXT
+           If Segment exists and fits the peer receive window limit:
+              /* 未送信のセグメントのうち最小のシーケンスのものを送信 */
+              Transmit Segment
+              RACK_transmit_data(Segment)
+              TLP.end_seq = SND.NXT
+              Increase FlightSize by Segment length
+           Else:
+              /* 最も大きいシーケンスのセグメントを再送します */
               Segment = send buffer segment ending at SND.NXT
               Transmit Segment
               RACK_retransmit_data(Segment)
@@ -2605,9 +2646,9 @@ More precisely, on each ACK, the sender executes the following:
         </p>
       </div>
     </div>
-    <div class="row" id="7-4-2--Special-Case-Detecting-a-Single-Loss-Repaired-by-the-Loss-Probe-p6">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="7-4-2--Special-Case-Detecting-a-Single-Loss-Repaired-by-the-Loss-Probe-p6">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    TLP_process_ack(ACK):
        If TLP.end_seq is not None AND ACK&#39;s ack. number &gt;= TLP.end_seq:
            If not TLP.is_retrans:
@@ -2616,6 +2657,22 @@ More precisely, on each ACK, the sender executes the following:
                TLP.end_seq = None    /* Case 1, above */
            Else If ACK&#39;s ack. number &gt; TLP.end_seq:
                TLP.end_seq = None    /* Repaired the single loss */
+               (Invoke congestion control to react to
+                the loss event the probe has repaired)
+           Else If ACK is a DupAck without any SACK option:
+               TLP.end_seq = None     /* Case 2, above */
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   TLP_process_ack(ACK):
+       If TLP.end_seq is not None AND ACK&#39;s ack. number &gt;= TLP.end_seq:
+           If not TLP.is_retrans:
+               TLP.end_seq = None    /* 配信された新規データの TLP */
+           Else if ACK has a DSACK option matching TLP.end_seq:
+               TLP.end_seq = None    /* Case 1, above */
+           Else If ACK&#39;s ack. number &gt; TLP.end_seq:
+               TLP.end_seq = None    /* 単一の損失を修復しました */
                (Invoke congestion control to react to
                 the loss event the probe has repaired)
            Else If ACK is a DupAck without any SACK option:
