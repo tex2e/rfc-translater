@@ -94,6 +94,20 @@ def make_json_from_html(rfc: IRfc,
         # 英文 (en)
         row_data[RfcJsonElem.Contents.TEXT] = texts[0].text.strip()
 
+        # 等幅の対訳 (mono) のとき、原文と訳文の行・インデントをそのまま取得する
+        if 'mono-row' in row.get('class', []):
+            en_data = texts[0].text.rstrip().strip("\n")
+            dedent_en = textwrap.dedent(en_data)
+            diff = len(en_data.split("\n")[0]) - len(dedent_en.split("\n")[0])
+            ja_data = texts[1].text.rstrip().strip("\n") if len(texts) >= 2 else ""
+            ja_lines = [line[diff:] if line[:diff].strip() == '' else line.lstrip() for line in ja_data.split("\n")]
+            row_data[RfcJsonElem.Contents.INDENT] = diff
+            row_data[RfcJsonElem.Contents.TEXT] = dedent_en.strip('\n')
+            row_data[RfcJsonElem.Contents.JA] = "\n".join(ja_lines).strip('\n')
+            row_data[RfcJsonElem.Contents.MONO] = True
+            data[RfcJsonElem.CONTENTS].append(row_data)
+            continue
+
         # 図表のとき、各要素を HTML から取得する
         if texts[0].name == 'pre':
             # 翻訳なしフラグ

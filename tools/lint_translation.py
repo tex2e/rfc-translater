@@ -45,6 +45,7 @@ CHECKS = {
     "E013": "差分指示子の誤訳 (OLD:が「年：」「古い：」、NEW:が「新着：」「新しい：」などになっている)",
     "E014": "RFC2119キーワード注釈の不足 (訳文の (MUST) 等の併記が原文のキーワードより少ない)",
     "E015": "RFC2119キーワード注釈の過剰 (原文にないキーワードの注釈がある。小文字の should 等に規範性を付加している)",
+    "E016": "mono段落の行の不一致 (mono=true の段落は原文と訳文の行数を揃える。表の行や説明付きコードを1行ずつ対訳にする)",
     "W012": "MUST/SHOULDを「必要があります」で訳している (MUSTかSHOULDか区別できない。スタイルガイドで禁止)",
     "W011": "RFC2119キーワード注釈の欠落 (原文にキーワードがあるのに訳文に (MUST) 等の併記が1つもない)",
     "W013": "訳文の捏造・欠落の疑い (原文の数値や識別子が訳文から大量に消えている)",
@@ -1570,6 +1571,7 @@ def lint_file(path, enabled):
         ja = c.get("ja", "") or ""
         is_raw = c.get("raw") is True
         is_title = c.get("section_title") is True
+        is_mono = c.get("mono") is True
 
         in_ref_section = update_reference_section_state(in_ref_section, en, is_title)
 
@@ -1585,6 +1587,14 @@ def lint_file(path, enabled):
 
         if not en or not ja:
             continue
+
+        # --- mono段落 (等幅・行単位の対訳) ---
+        if is_mono and "E016" in enabled:
+            en_lines = en.strip("\n").split("\n")
+            ja_lines = ja.strip("\n").split("\n")
+            if len(en_lines) != len(ja_lines):
+                findings.append(Finding("E016", path, rfc, i,
+                                        f"mono段落の行数が原文 {len(en_lines)} 行・訳文 {len(ja_lines)} 行で一致しない", en, ja))
 
         # --- 複合識別子 ---
         # 参考文献など日本語を含まない段落でも、区切り文字や大小文字が壊れて
@@ -1724,7 +1734,7 @@ def lint_file(path, enabled):
                                         "見出しが体言止めでない", en, ja))
         else:
             # 箇条書きは規約上ですます調の対象外なので除外する
-            if ("W005" in enabled and len(ja) >= 30 and PLAIN_FORM_RE.search(ja)
+            if ("W005" in enabled and not is_mono and len(ja) >= 30 and PLAIN_FORM_RE.search(ja)
                     and not BULLET_RE.match(en) and not BULLET_RE.match(ja)):
                 findings.append(Finding("W005", path, rfc, i,
                                         "本文がですます調でない", en, ja))

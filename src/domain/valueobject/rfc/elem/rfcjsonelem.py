@@ -20,6 +20,7 @@ class RfcJsonElem:
         TITLE = 'title'
         SECTION_TITLE = 'section_title'
         RAW = 'raw'
+        MONO = 'mono'
         TOC = 'toc'
         LIST_CONTINUATION = 'list_continuation'
         MERGED_PARAGRAPHS = 'merged_paragraphs'
