@@ -63,13 +63,18 @@ def make_json_from_html(rfc: IRfc,
         # 対訳目次は表示用の派生データ。日本語側をrawのjaへ逆輸入しない。
         # 原文専用要素から、空白・改行・indentをそのまま復元する。
         if 'toc-source' in texts[0].get('class', []):
-            data[RfcJsonElem.CONTENTS].append({
+            toc_data = {
                 RfcJsonElem.Contents.TEXT: texts[0].get_text(),
                 RfcJsonElem.Contents.JA: '',
                 RfcJsonElem.Contents.INDENT: int(texts[0]['data-indent']),
                 RfcJsonElem.Contents.RAW: True,
                 RfcJsonElem.Contents.TOC: True,
-            })
+            }
+            # 改ページで分かれていた目次をまとめた段落は、旧段落のアンカーを持つ
+            toc_merged = len(row.find_all(class_='paragraph-anchor'))
+            if toc_merged:
+                toc_data[RfcJsonElem.Contents.MERGED_PARAGRAPHS] = toc_merged
+            data[RfcJsonElem.CONTENTS].append(toc_data)
             continue
 
         tag_name = texts[0].name
