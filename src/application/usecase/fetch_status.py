@@ -97,15 +97,16 @@ def fetch_status(rfc_status_repo: IRfcStatusRepository,
     # Save file
     rfc_status_repo.save(obj)
 
-    # errata (却下されたものを除く)。頻繁に変わるため、更新状況とは別のファイルに保存する
+    # errata (確認済みと改訂時に対応のもの。未確認・却下されたものは除く)。頻繁に変わるため、更新状況とは別のファイルに保存する
     errata_list = rfc_api.fetch_errata_json()
     rfc_status_repo.save_errata(make_errata(obj, errata_list))
     # 各Errataの原文・修正文・補足は大きいため、RFCごとのファイルに分けて、表示するときだけ取得する
     rfc_status_repo.save_errata_details(make_errata_details(obj, errata_list))
 
 
-# Errataの状態・種類（JSONでは頭文字だけを保存する）
-ERRATA_STATUS_CODES = {'Verified': 'V', 'Held for Document Update': 'H', 'Reported': 'R'}
+# 保存するErrataの状態・種類（JSONでは頭文字だけを保存する）
+# 未確認(Reported)と却下(Rejected)は、誤りと認められていないため保存しない
+ERRATA_STATUS_CODES = {'Verified': 'V', 'Held for Document Update': 'H'}
 ERRATA_TYPE_CODES = {'Technical': 'T', 'Editorial': 'E'}
 # 一覧に表示する「対象の節」の最大文字数（自由記述のため長い文が入っていることがある）
 ERRATA_SECTION_LABEL_MAX = 40
@@ -118,7 +119,7 @@ def make_errata(obj: dict, errata_list: list) -> dict:
         m = re.match(r'^RFC0*([0-9]+)$', errata.get('doc-id') or '')
         status = ERRATA_STATUS_CODES.get(errata.get('errata_status_code'))
         if not m or not status or m.group(1) not in obj:
-            continue  # 却下(Rejected)されたものとRFC以外の文書は含めない
+            continue  # 未確認(Reported)・却下(Rejected)のものとRFC以外の文書は含めない
         label = ' '.join((errata.get('section') or '').split())
         if len(label) > ERRATA_SECTION_LABEL_MAX:
             label = label[:ERRATA_SECTION_LABEL_MAX - 1] + '…'
@@ -135,7 +136,7 @@ def make_errata(obj: dict, errata_list: list) -> dict:
 
 
 def make_errata_details(obj: dict, errata_list: list) -> dict:
-    """RFC番号ごとに、各Errataの原文・修正文・補足をまとめる（却下されたものを除く）"""
+    """RFC番号ごとに、各Errataの原文・修正文・補足をまとめる（未確認・却下されたものを除く）"""
     details = {}
     for errata in errata_list:
         m = re.match(r'^RFC0*([0-9]+)$', errata.get('doc-id') or '')
