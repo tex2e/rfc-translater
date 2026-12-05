@@ -53,6 +53,8 @@ class TestMakeErrata(unittest.TestCase):
              'errata_type_code': 'Editorial', 'section': 'GLOBAL'},
             {'errata_id': '6120', 'doc-id': 'RFC8446', 'errata_status_code': 'Rejected',
              'errata_type_code': 'Editorial', 'section': '1'},
+            {'errata_id': '7000', 'doc-id': 'RFC8446', 'errata_status_code': 'Reported',
+             'errata_type_code': 'Technical', 'section': '2'},
             {'errata_id': '1', 'doc-id': 'FYI0036', 'errata_status_code': 'Verified',
              'errata_type_code': 'Editorial', 'section': '1'},
         ])
@@ -72,6 +74,8 @@ class TestMakeErrataDetails(unittest.TestCase):
              'orig_text': '   a = 1;  \r\n   b = 2;\r\n', 'correct_text': '   a = 2;', 'notes': None},
             {'errata_id': '6120', 'doc-id': 'RFC8446', 'errata_status_code': 'Rejected',
              'errata_type_code': 'Editorial', 'section': '1', 'orig_text': 'x', 'correct_text': 'y'},
+            {'errata_id': '7000', 'doc-id': 'RFC8446', 'errata_status_code': 'Reported',
+             'errata_type_code': 'Technical', 'section': '2', 'orig_text': 'x', 'correct_text': 'y'},
             {'errata_id': '1', 'doc-id': 'RFC9999', 'errata_status_code': 'Verified',
              'errata_type_code': 'Editorial', 'section': '1'},
         ])
