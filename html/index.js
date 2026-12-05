@@ -449,6 +449,10 @@ class RfcErrataUi {
     H: { label: '改訂時に対応', title: 'Held for Document Update: 次の改訂で検討するもの', cls: 'held' },
   };
   static TYPE = { T: '技術的', E: '編集上' };
+  // バッジの色: 確認済み（Verified）の修正が1件でもあれば赤、改訂時に対応（Held）だけなら黄
+  static badgeClass(errata) {
+    return errata.some(e => e[1] === 'V') ? 'badge-danger rfc-errata-badge-verified' : 'badge-warning rfc-errata-badge-held';
+  }
   // 原文と修正文の差分を強調する上限（単語数の積）。これを超える長さでは強調せずにそのまま出す
   static DIFF_MAX_CELLS = 4000000;
 
@@ -519,12 +523,12 @@ class RfcErrataUi {
     domDetail.append(head, this._makeList(errata, true));
     domRfcAlert.after(domDetail);
 
-    const counts = { V: 0, H: 0, R: 0 };
+    const counts = { V: 0, H: 0 };
     errata.forEach(e => { counts[e[1]] = (counts[e[1]] || 0) + 1; });
     const badge = document.createElement('button');
     badge.type = 'button';
     badge.id = 'rfc_errata_badge';
-    badge.className = 'badge badge-pill badge-info';
+    badge.className = `badge badge-pill ${RfcErrataUi.badgeClass(errata)}`;
     badge.textContent = `Errata ${errata.length}`;
     badge.title = 'Errata（正誤表）の一覧を表示します\n' +
       Object.entries(RfcErrataUi.STATUS).map(([k, v]) => `${v.label}: ${counts[k] || 0}件`).join(' / ');
@@ -731,7 +735,7 @@ class RfcErrataUi {
 
       const mark = document.createElement('button');
       mark.type = 'button';
-      mark.className = 'badge badge-pill badge-info rfc-errata-mark';
+      mark.className = `badge badge-pill ${RfcErrataUi.badgeClass(items)} rfc-errata-mark`;
       mark.textContent = `Errata ${items.length}`;
       mark.title = 'この節のErrata（正誤表）を表示します';
       mark.setAttribute('aria-expanded', 'false');
