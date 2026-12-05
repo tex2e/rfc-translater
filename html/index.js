@@ -441,13 +441,12 @@ class RfcUi {
 
 // RFC Editor に報告されたErrata（正誤表）を表示する。
 // データは html/data-rfc-errata/N.json（RFC番号の千の位ごと）にあり、1件は [ID, 状態, 種類, 対象の節, [節番号...]]。
-// 却下（Rejected）されたものはデータに含めていない。
+// 未確認（Reported）と却下（Rejected）のものはデータに含めていない。
 class RfcErrataUi {
   static FETCH_SHARD_DIR = 'data-rfc-errata';
   static STATUS = {
     V: { label: '確認済み', title: 'Verified: 誤りと確認されたもの', cls: 'verified' },
     H: { label: '改訂時に対応', title: 'Held for Document Update: 次の改訂で検討するもの', cls: 'held' },
-    R: { label: '未確認', title: 'Reported: 報告されたが、まだ確認されていないもの', cls: 'reported' },
   };
   static TYPE = { T: '技術的', E: '編集上' };
   // 原文と修正文の差分を強調する上限（単語数の積）。これを超える長さでは強調せずにそのまま出す
