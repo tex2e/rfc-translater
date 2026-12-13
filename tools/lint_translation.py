@@ -1269,7 +1269,7 @@ def check_fullwidth_breakage(en, ja):
 # (原文に含まれる語, 訳文の誤訳語, 誤訳語が正しくなる原文の文脈 or None, 正しい訳語の例)
 MISTRANSLATIONS = [
     (r"\bstates?\b", r"(?<![各欧本豪九])州(?!立)",
-     r"\b(?:United States|U\.S\.|states? of (?:the )?(?:US|America)|California|Virginia|provinces?|count(?:y|ies)|state,? (?:and|or) local|local,? state|state,? or national|state governments?|city|country|civic)\b",
+     r"\b(?:United States|U\.S\.|states? of (?:the )?(?:US|America)|California|Virginia|Massachusetts|provinces?|count(?:y|ies)|state,? (?:and|or) local|local,? state|state,? or national|state governments?|city|country|civic)\b",
      "状態"),
     (r"\bsubjects?\b", r"被験者", None, "サブジェクト/主体"),
     (r"\bchalleng", r"挑戦", None, "チャレンジ"),
@@ -1302,7 +1302,7 @@ MISTRANSLATIONS = [
      r"通称|一般的な名前|共通の名前", r"\bmost common name|common name(?:space|s? for)", "commonName/コモンネーム"),
     (r"resource records?", r"リソース記録|資源記録", None, "リソースレコード"),
     (r"care-of", r"ケアの|お手入れ|世話", None, "気付 (care-of) アドレス"),
-    (r"\bwindows?\b", r"(?<!出)窓(?!口)", r"Microsoft|Windows (?:XP|NT|9\d|2000|Vista|Server|\d+)|a window through|\bdoors?\b", "ウィンドウ"),
+    (r"\bwindows?\b", r"(?<!出)窓(?!口)", r"Microsoft|Windows (?:XP|NT|9\d|2000|Vista|Server|\d+)|a window through|yonder window|\bdoors?\b", "ウィンドウ"),
     (r"\bstreams?\b", r"小川", None, "ストリーム"),
     (r"\bbinding", r"拘束", r"legally|binding (?:agreement|contract|obligation|on|for|both|intent|negotiation|standards|position|requirements?)|non-?binding|(?:not|non-?|final and) binding|binding\.|\b(?:license|licence|contract|terms|IPR)\b",
      "バインディング/結び付け"),
