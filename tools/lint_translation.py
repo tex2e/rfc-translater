@@ -863,7 +863,7 @@ CONTEXTUAL_RULE_LABEL_RE = re.compile(r"\bCONTEXTUAL RULE REQUIRED\b")
 # - RFC 4307 / 4835 / 5751 などの拡張キーワード (SHOULD+ / SHOULD- / MUST-) の定義
 #   (「SHOULD- support RSA with SHA-1」のような規範的な使用は対象外)
 KEYWORD_DEFINITION_RE = re.compile(
-    r"\b(?:are|is) to be interpreted as (?:described|defined) in\b|"
+    r"\b(?:are|is) to be interpreted as (?:described|defined) (?:in|by)\b|"
     r"^\s*(?:MUST|SHOULD|MAY)[+-]\s+This term means\b|"
     r"\bdefinitions? (?:for|of)\s+(?:MUST|SHOULD|MAY)[+-]|"
     # RFC 2119 本文の定義をそのまま引き写した段落 (1. MUST - This word, or the terms ...)
