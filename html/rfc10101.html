@@ -1966,9 +1966,9 @@ VPNプレフィックスORFエントリの送信側の手順を以下に説明�
         </p>
       </div>
     </div>
-    <div class="row" id="5-1--Process-of-the-VPN-Prefix-ORF-Mechanism-on-the-Sender-p12">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="5-1--Process-of-the-VPN-Prefix-ORF-Mechanism-on-the-Sender-p12">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    S01. When VPN routes with a specific RD are installed in
         multiple VRFs, for each VRF v {
    S02.     If (the total number of received prefixes + the number
@@ -2022,6 +2022,65 @@ VPNプレフィックスORFエントリの送信側の手順を以下に説明�
    S32.     } Else {
    S33.         // No overload in this VRF; no ORF triggered
    S34.         Continue normal route processing.
+   S35.     }
+   S36. }
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   S01. 特定の RD を持つ VPN ルートが複数の VRF にインストールされる場合、各 VRF v について {
+   S02.     If (受信したプレフィックスの総数 + VRF v に既に存在する
+            プレフィックスの数が、設定されたプレフィックス上限
+            を超える) {
+   S03.         RT_set = VRF v にインポートされるはずだった
+                Route Target の集合。
+   S04.         overload_RD_source_pairs = VRF v に取り込むために
+                送信された、新たに受信したルートに含まれる、
+                すべての &lt;RD, 送信元 PE&gt; タプル。
+                // RT_set のいずれかの RT が、上限を超えていない
+
+                   別の VRF にもインポートされているかを確認する
+   S05.         conflict_exists = FALSE;
+   S06.         For each RT r in RT_set {
+   S07.             For each other
+        VRF u on the VPN Prefix ORF sender {
+   S08.                 If (r is in the import RT list of VRF u) {
+   S09.                     conflict_exists = TRUE;
+   S09a.                    break;
+   S10.                 }
+   S11.             }
+   S12.         }
+
+   S13.         If (conflict_exists == TRUE) {
+   S14.             // ORF を送信できない: 過負荷でない VRF が必要とする
+                       ルートを遮断してしまうため
+   S15.             オペレータに警告メッセージを送信する。
+                    最も外側のループを抜ける;
+   S16.         }
+
+   S17.         // ORF エントリを安全に送信できる
+   S18.         For each &lt;RD_x, PE_y&gt; in overload_RD_source_pairs {
+   S19.             送信元 PE_y からの RD=RD_x を持つルートが運ぶ、
+                    VRF v にインポートされるすべての RT を収集する。
+
+   S20.             次の内容で VPN Prefix ORF エントリを構築する:
+   S21.                 Action = ADD,
+   S22.                 Match = DENY,
+   S23.                 O-bit = 0,
+   S24.                 Sequence = 一意な Sequence 番号を生成,
+   S25.                 Route Distinguisher = RD_x,
+   S26.                 オプション TLV には次を含める:
+   S27.                     Source PE TLV = PE_y,
+   S28.                     Route Target TLV = RT_list.
+
+   S29.             この ORF エントリを含む BGP ROUTE-REFRESH メッセージを
+                    上流の BGP ピア (例: RR) に送信する。
+   S30.             VRF v の過負荷と ORF の送信を示すアラーム
+                    メッセージをオペレータに送信する。
+   S31.         }
+   S32.     } Else {
+   S33.         // この VRF に過負荷はない。ORF は発動しない
+   S34.         通常のルート処理を続ける。
    S35.     }
    S36. }
         </pre>
@@ -2147,9 +2206,9 @@ VPNプレフィックスORFエントリの受信側 (RR、ASBR、またはPEの�
         </p>
       </div>
     </div>
-    <div class="row" id="5-2--Process-of-the-VPN-Prefix-ORF-Mechanism-on-the-Receiver-p5">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="5-2--Process-of-the-VPN-Prefix-ORF-Mechanism-on-the-Receiver-p5">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    S01. The receiver checks the combination of &lt;AFI/SAFI, ORF-Type,
         Sequence, Route Distinguisher&gt; in the received VPN Prefix
         ORF entry.
@@ -2171,6 +2230,32 @@ VPNプレフィックスORFエントリの受信側 (RR、ASBR、またはPEの�
         }
    S08. else {
             Handle as malformed or unsupported Action.
+        }
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   S01. 受信側は、受信した VPN Prefix ORF エントリ内の
+        &lt;AFI/SAFI, ORF-Type, Sequence, Route Distinguisher&gt;
+        の組み合わせを確認する。
+   S02. If (Action == ADD) {
+   S03.     If (エントリが存在する) {
+                既存のエントリを置き換える。
+            }
+   S04.     else {
+                新しいエントリを追加する。
+            }
+        }
+   S05. else if (Action == REMOVE) {
+   S06.     If (エントリが存在する) {
+                エントリを削除する。
+            }
+        }
+   S07. else if (Action == REMOVE-ALL) {
+            一致するすべての VPN Prefix ORF エントリを削除する。
+        }
+   S08. else {
+            不正または未サポートの Action として処理する。
         }
         </pre>
       </div>
@@ -2211,9 +2296,9 @@ After installing the filter entries for outbound VPN prefixes, the receiver perf
         </p>
       </div>
     </div>
-    <div class="row" id="5-2--Process-of-the-VPN-Prefix-ORF-Mechanism-on-the-Receiver-p9">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="5-2--Process-of-the-VPN-Prefix-ORF-Mechanism-on-the-Receiver-p9">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    S01. The receiver checks if there are matching filtering conditions
         in the VPN Prefix ORF table for the VPN routes.
    S02. If (no matching filtering conditions exist) {
@@ -2230,6 +2315,29 @@ After installing the filter entries for outbound VPN prefixes, the receiver perf
                 routes according to the value of RD, RT, and any
                 relevant information in optional TLVs within the entry
                 to the sender of the VPN Prefix ORF entry.
+
+   S09. }
+   }
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   S01. 受信側は、VPN ルートに一致するフィルタリング条件が
+        VPN Prefix ORF テーブルにあるかを確認する。
+   S02. If (一致するフィルタリング条件が存在しない) {
+   S03.     受信側は VPN ルートを送信する。
+   S04. } else {
+   S05.     If (O-bit が 0 に設定されている) {
+   S06.         受信側は、RD、RT、およびエントリ内のオプション
+                TLV に含まれる関連情報で識別されるすべての
+                VPN ルートを取り消し、対応する VPN ルートの
+                VPN Prefix ORF エントリの送信側への送信を
+                停止する。
+   S07.     } else {
+   S08.         受信側は、RD、RT、およびエントリ内のオプション
+                TLV の関連情報の値に従って一致する、新たに学習した
+                VPN ルートの、VPN Prefix ORF エントリの送信側への
+                送信を停止する。
 
    S09. }
    }
@@ -3875,9 +3983,9 @@ PE1にクォータ値が設定されておらず、PE1上の各VRFにプレフ�
         </p>
       </div>
     </div>
-    <div class="row" id="A-1--Scenario-1-Unique-RD-per-VPN-per-PE-p7">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="A-1--Scenario-1-Unique-RD-per-VPN-per-PE-p7">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    S01. If (the prefix limit for VPN1 VRF is exceeded){
    S02.     PE1 sends a VPN Prefix ORF message to the
             RR and a warning message to the operator.
@@ -3891,6 +3999,24 @@ PE1にクォータ値が設定されておらず、PE1上の各VRFにプレフ�
    S04.     PE1 does not trigger the VPN Prefix ORF
             mechanism and only performs VPN route
             filtering for the target VRF.
+   S05. }
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   S01. If (VPN1 VRF のプレフィックス上限を超えた){
+   S02.     PE1 は
+            VPN Prefix ORF メッセージを RR に、
+            警告メッセージをオペレータに送信する。
+            VPN Prefix ORF メッセージには次のパラメータを
+            含める: RD に RD31、RT の値に RT1、
+            送信元 PE に PE3 を設定する。
+            RR は過負荷 VPN ルートを処理し、O-bit の値に
+            基づいて VPN ルートの数を制御する。
+   S03. } else {
+   S04.     PE1 は VPN Prefix ORF メカニズムを発動せず、
+            対象 VRF に対する VPN ルートのフィルタリング
+            のみを行う。
    S05. }
         </pre>
       </div>
@@ -3919,9 +4045,9 @@ VRFにインポートされる各 &lt;RD31, 送信元PE3&gt; タプルにクォ�
         </p>
       </div>
     </div>
-    <div class="row" id="A-1--Scenario-1-Unique-RD-per-VPN-per-PE-p10">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="A-1--Scenario-1-Unique-RD-per-VPN-per-PE-p10">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    S01. If (VPN routes associated with &lt;RD31, PE3&gt;
         tuple exceed the quota) {
    S02.     If (the prefix limit of the VPN1 VRF
@@ -3938,6 +4064,28 @@ VRFにインポートされる各 &lt;RD31, 送信元PE3&gt; タプルにクォ�
                 The RR processes the overload VPN
                 routes based on the value of the
                 O-bit.
+   S06.     }
+   S07. }
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   S01. If (&lt;RD31, PE3&gt; タプルに関連付けられた
+        VPN ルートがクォータを超えた) {
+   S02.     If (VPN1 VRF のプレフィックス上限
+            を超えていない) {
+   S03.         PE1
+        はオペレータに警告メッセージを送信し、
+                VPN Prefix ORF メカニズムは発動しない。
+   S04.     } else {
+   S05.         PE1
+        はパラメータ (RD = RD31、
+                送信元 PE = PE3、RT = RT1) を持つ
+                VPN Prefix ORF
+                エントリを含む BGP ROUTE-REFRESH
+                メッセージを生成し、このエントリを RR に送信する。
+                RR は O-bit の値に基づいて過負荷 VPN
+                ルートを処理する。
    S06.     }
    S07. }
         </pre>
@@ -3967,9 +4115,9 @@ PE2にクォータ値が設定されておらず、PE2上の各VRFにプレフ�
         </p>
       </div>
     </div>
-    <div class="row" id="A-1--Scenario-1-Unique-RD-per-VPN-per-PE-p13">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="A-1--Scenario-1-Unique-RD-per-VPN-per-PE-p13">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    S01. If (the prefix limits for both the VPN1 and VPN2 VRFs
         are exceeded) {
    S02.     PE2 sends a VPN Prefix ORF message to the RR and a
@@ -3981,6 +4129,22 @@ PE2にクォータ値が設定されておらず、PE2上の各VRFにプレフ�
    S03. } else {
    S04.     PE2 does not trigger the VPN Prefix ORF mechanism and
             only performs VPN route filtering for the target VRF.
+   S05. }
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   S01. If (VPN1 と VPN2 の両方の VRF のプレフィックス上限
+        を超えた) {
+   S02.     PE2 は
+            VPN Prefix ORF メッセージを RR に、警告メッセージを
+            オペレータに送信する。VPN Prefix ORF メッセージでは、
+            RD に RD31、RT の値に RT1 を指定する。RR は過負荷 VPN
+            ルートを処理し、O-bit の値に基づいて
+            VPN ルートの数を制御する。
+   S03. } else {
+   S04.     PE2 は VPN Prefix ORF メカニズムを発動せず、
+            対象 VRF に対する VPN ルートのフィルタリングのみを行う。
    S05. }
         </pre>
       </div>
@@ -4009,9 +4173,9 @@ VRFにインポートされる各 &lt;RD31, 送信元PE3&gt; タプルにクォ�
         </p>
       </div>
     </div>
-    <div class="row" id="A-1--Scenario-1-Unique-RD-per-VPN-per-PE-p16">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="A-1--Scenario-1-Unique-RD-per-VPN-per-PE-p16">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    S01. If (the VPN routes associated with the &lt;RD31, PE3&gt; tuple
         exceed the quota) {
    S02.     If (the prefix limit of the VPN1 VRF is not exceeded) {
@@ -4031,6 +4195,32 @@ VRFにインポートされる各 &lt;RD31, 送信元PE3&gt; タプルにクォ�
                     RT2), and sends this entry to the RR. The RR
                     processes the overload VPN routes based on the
                     value of the O-bit.
+   S09.         }
+   S10.     }
+   S11. }
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   S01. If (&lt;RD31, PE3&gt; タプルに関連付けられた VPN ルートが
+        クォータを超えた) {
+   S02.     If (VPN1 VRF のプレフィックス上限を超えていない) {
+   S03.         PE2 はオペレータに警告メッセージを送信し、
+                VPN Prefix ORF メカニズムは発動しない。
+   S04.     } else {
+   S05.         If (VPN2 VRF のプレフィックス上限を超えていない)
+                {
+   S06.             PE2 は VPN Prefix ORF メカニズムを発動せず、
+                    対象の VPN1 VRF に対する VPN ルートの
+                    フィルタリングのみを行い、&lt;RD31, PE3&gt; に
+                    関連付けられた VPN ルートのインポートを停止する。
+   S07.         } else {
+   S08.             PE2 はパラメータ (RD31、送信元 PE = PE3、
+                    RT = RT1 および RT2) を持つ VPN Prefix ORF
+                    エントリを含む BGP ROUTE-REFRESH メッセージを
+                    生成し、このエントリを RR に送信する。RR は
+                    O-bit の値に基づいて過負荷 VPN ルートを
+                    処理する。
    S09.         }
    S10.     }
    S11. }
@@ -4137,9 +4327,9 @@ PE1にクォータ値が設定されておらず、PE1上の各VRFにプレフ�
         </p>
       </div>
     </div>
-    <div class="row" id="A-2--Scenario-2-The-Same-RD-per-VPN-Same-on-All-PEs-p7">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="A-2--Scenario-2-The-Same-RD-per-VPN-Same-on-All-PEs-p7">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    S02.     PE1 sends a VPN Prefix ORF message to the RR and a
             warning message to the operator. The VPN Prefix ORF
             message specifies the RD set to RD1, the RT values
@@ -4147,6 +4337,17 @@ PE1にクォータ値が設定されておらず、PE1上の各VRFにプレフ�
             PE3. The RR processes the overload VPN routes and
             controls the number of VPN routes based on the value
             of the O-bit.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   S02.     PE1 は
+            VPN Prefix ORF メッセージを RR に、警告メッセージを
+            オペレータに送信する。VPN Prefix ORF メッセージでは、
+            RD に RD1、RT の値に RT1 と RT2、
+            送信元 PE に PE3 を指定する。
+            RR は過負荷 VPN ルートを処理し、O-bit の値に
+            基づいて VPN ルートの数を制御する。
         </pre>
       </div>
     </div>
@@ -4162,15 +4363,25 @@ VRFにインポートされる各 &lt;RD1, 送信元PE3&gt; タプルにクォ�
         </p>
       </div>
     </div>
-    <div class="row" id="A-2--Scenario-2-The-Same-RD-per-VPN-Same-on-All-PEs-p9">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="A-2--Scenario-2-The-Same-RD-per-VPN-Same-on-All-PEs-p9">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    S08.             PE1 generates a BGP ROUTE-REFRESH message
                     containing a VPN Prefix ORF entry with the
                     parameters (RD1, source PE = PE3, RTs = RT1
                     and RT2), and sends this entry to the RR. The RR
                     processes the overload VPN routes based on the
                     value of the O-bit.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   S08.             PE1 はパラメータ (RD1、送信元 PE = PE3、
+                    RT = RT1 および RT2) を持つ VPN Prefix ORF
+                    エントリを含む BGP ROUTE-REFRESH メッセージを
+                    生成し、このエントリを RR に送信する。RR は
+                    O-bit の値に基づいて過負荷 VPN ルートを
+                    処理する。
         </pre>
       </div>
     </div>
@@ -4198,9 +4409,9 @@ PE2にクォータ値が設定されておらず、PE2上の各VRFにプレフ�
         </p>
       </div>
     </div>
-    <div class="row" id="A-2--Scenario-2-The-Same-RD-per-VPN-Same-on-All-PEs-p12">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="A-2--Scenario-2-The-Same-RD-per-VPN-Same-on-All-PEs-p12">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    S02.     PE2 sends a VPN Prefix ORF message to the RR and a
             warning message to the operator. The VPN Prefix ORF
             message specifies the RD set to RD1, the RT values set
@@ -4208,6 +4419,17 @@ PE2にクォータ値が設定されておらず、PE2上の各VRFにプレフ�
             The RR processes the overload VPN routes and controls
             the number of VPN routes based on the value of the
             O-bit.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   S02.     PE2 は
+            VPN Prefix ORF メッセージを RR に、警告メッセージを
+            オペレータに送信する。VPN Prefix ORF メッセージでは、
+            RD に RD1、RT の値に RT1 と RT2、
+            送信元 PE に PE3 を指定する。
+            RR は過負荷 VPN ルートを処理し、O-bit の値に
+            基づいて VPN ルートの数を制御する。
         </pre>
       </div>
     </div>
@@ -4223,14 +4445,23 @@ VRFにインポートされる各 &lt;RD1, 送信元PE3&gt; タプルにクォ�
         </p>
       </div>
     </div>
-    <div class="row" id="A-2--Scenario-2-The-Same-RD-per-VPN-Same-on-All-PEs-p14">
-      <div class="col-sm-12 col-md-12">
-        <pre class="text text-monospace">
+    <div class="row mono-row" id="A-2--Scenario-2-The-Same-RD-per-VPN-Same-on-All-PEs-p14">
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="en">
    S05.         PE2 generates a BGP ROUTE-REFRESH message containing
                 a VPN Prefix ORF entry with the parameters (RD1,
                 source PE = PE3, RTs = RT1 and RT2), and sends this
                 entry to the RR. The RR processes the overload VPN
                 routes based on the value of the O-bit.
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   S05.         PE2 はパラメータ (RD1、送信元 PE = PE3、
+                RT = RT1 および RT2) を持つ VPN Prefix ORF
+                エントリを含む BGP ROUTE-REFRESH メッセージを
+                生成し、このエントリを RR に送信する。RR は
+                O-bit の値に基づいて過負荷 VPN ルートを 処理する。
         </pre>
       </div>
     </div>
