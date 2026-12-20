@@ -57,6 +57,7 @@ CHECKS = {
     "W019": "識別子の消失 (原文の CamelCase識別子 smLaunchOwner・メールアドレス・OID 等が訳文に大小文字を問わず残っていない。和訳・カタカナ化された疑い)",
     "W020": "全角文字による表記破壊 (urn:ietf:… や IPv6アドレス、メールアドレスのコロン等が全角になっている、または全角英数字がある)",
     "W021": "文脈誤訳語 (state=州、subject=被験者、challenge=挑戦 など、Google 翻訳由来の誤訳語を使っている)",
+    "W022": "raw段落に英文の説明が含まれている (擬似コードの手順・コード中の英文コメントなどは raw にせず mono にして、英文の部分だけを訳す)",
 }
 
 # RFC2119キーワード -> 規範強度クラス
@@ -1340,6 +1341,31 @@ def check_mistranslation(en, ja):
     return found
 
 
+# W022: raw 段落の中の英文 (擬似コードの手順 S01. ... など)
+# 行頭の手順番号・コメント記号を除いた後で、英単語が6語以上空白だけで連なる行を英文とみなす。
+RAW_PROSE_LINE_RE = re.compile(r"(?<![\w.:/<>=-])(?:[A-Za-z][A-Za-z0-9]*[,;]?\s+){5,}[A-Za-z][A-Za-z0-9]*")
+RAW_PROSE_WORD_RE = re.compile(r"\b[a-z]{3,}\b")
+RAW_PROSE_LABEL_RE = re.compile(r"^\s*(?:S\d+[a-z]?\.|//|#|--|;|\*)\s*")
+
+
+def check_raw_prose(en):
+    """W022: raw 段落に含まれる英文の行数を返す。
+
+    YANG・MIB・ASN.1 の長い定義は英文の説明を含んでも raw のままとする規約なので、
+    短い段落 (40行以下) で、空でない行の半分以上が英文のものだけを検出する。
+    """
+    lines = [x for x in en.split("\n") if x.strip()]
+    if len(lines) > 40:
+        return 0
+    def is_prose(line):
+        line = RAW_PROSE_LABEL_RE.sub("", line)
+        m = RAW_PROSE_LINE_RE.search(line)
+        return bool(m) and len(RAW_PROSE_WORD_RE.findall(m.group(0))) >= 3
+
+    n = sum(1 for line in lines if is_prose(line))
+    return n if n >= 2 and n * 2 >= len(lines) else 0
+
+
 # ------------------------------------------------------------------------------
 # ファイル単位の検査
 # ------------------------------------------------------------------------------
@@ -1603,6 +1629,11 @@ def lint_file(path, enabled):
 
         # --- raw段落 ---
         if is_raw:
+            if "W022" in enabled and not c.get("toc") and not ja.strip():
+                n = check_raw_prose(en)
+                if n:
+                    findings.append(Finding("W022", path, rfc, i,
+                                            f"raw段落に英文とみられる行が {n} 行ある (mono にして英文だけ訳す)", en, ja))
             if "E004" in enabled and ja.strip():
                 findings.append(Finding("E004", path, rfc, i,
                                         "raw=true の段落に翻訳が入っている", en, ja))
