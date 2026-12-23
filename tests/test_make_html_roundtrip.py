@@ -8,6 +8,8 @@ import re
 import textwrap
 import unittest
 
+from bs4 import BeautifulSoup
+
 from src.application.usecase.make_html import RfcHtmlHelper, make_html
 from src.application.usecase.make_json_from_html import make_json_from_html
 from src.domain.valueobject.rfc import Rfc, RfcJsonElem
@@ -103,6 +105,25 @@ def normalize(paragraph):
 
 
 class TestMakeHtmlRoundTrip(unittest.TestCase):
+
+    def test_document_title_is_a_heading_and_keeps_paragraph_metadata(self):
+        file_repo = RfcJsonTransFileRepository()
+        for number, selector in [('7696', '#top-p2 h2.text.pl-0'), ('2513', 'h2.title_ja')]:
+            with self.subTest(rfc=number):
+                rfc = Rfc(number)
+                original = file_repo.find(rfc)
+                html_repo = MemoryHtmlRepository()
+                make_html(rfc, file_repo, RfcJsonDataSummaryFileRepository(), html_repo)
+                headings = BeautifulSoup(html_repo.find(rfc), 'html.parser').select(selector)
+                self.assertTrue(headings)
+                self.assertIn(original['title']['ja'].split(' - ', 1)[1], headings[-1].get_text())
+
+                restored_repo = MemoryJsonTransRepository()
+                make_json_from_html(rfc, html_repo, restored_repo)
+                restored = restored_repo.find(rfc)
+                self.assertEqual(restored['title'], original['title'])
+                self.assertEqual([normalize(p) for p in restored['contents']],
+                                 [normalize(p) for p in original['contents']])
 
     def test_dot_bullet_keeps_the_marker_and_hanging_indent(self):
         self.assertEqual(RfcHtmlHelper.bullet_class('. 入力形式'), ' bullet')

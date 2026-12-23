@@ -52,6 +52,7 @@ def make_html(rfc: IRfc,
     mytemplate = mylookup.get_template(RfcFile.TEMPLATE_HTML_RFC)
     is_draft = isinstance(rfc, RfcDraft)
     contents = obj[RfcJsonElem.CONTENTS]
+    document_title_index = RfcHtmlHelper.document_title_index(contents, obj[RfcJsonElem.TITLE])
     paragraph_aliases: dict[int, list[str]] = {}
     paragraph_ids = RfcHtmlHelper.make_paragraph_ids(contents, aliases=paragraph_aliases)
     toc_rows = make_toc_rows(contents, paragraph_ids, RfcHtmlHelper.text_to_id)
@@ -66,6 +67,7 @@ def make_html(rfc: IRfc,
                                        orig_url=RfcHtmlHelper.get_orig_url(obj[RfcJsonElem.NUMBER], is_draft),
                                        paragraph_ids=paragraph_ids,
                                        paragraph_aliases=paragraph_aliases,
+                                       document_title_index=document_title_index,
                                        toc_heading_ids=toc_heading_ids,
                                        rule_start=RfcHtmlHelper.rule_start_index(contents),
                                        toc_rows=toc_rows,
@@ -183,6 +185,34 @@ class RfcHtmlHelper:
         'abstract', 'status of this memo', 'copyright notice', 'table of contents',
         'iesg note', 'full copyright statement', 'copyright and license notice',
     }
+
+    @staticmethod
+    def document_title_index(contents: list[dict], title: dict) -> int | None:
+        """冒頭に独立したタイトル段落があれば、その位置を返す。"""
+        english = ' '.join(title[RfcJsonElem.Title.TEXT].split(' - ', 1)[-1].split()).casefold()
+        japanese = ' '.join(title[RfcJsonElem.Title.JA].split(' - ', 1)[-1].split())
+        for index, paragraph in enumerate(contents):
+            if paragraph.get(RfcJsonElem.Contents.RAW) or paragraph.get(RfcJsonElem.Contents.MONO):
+                continue
+            text = ' '.join(paragraph[RfcJsonElem.Contents.TEXT].split()).casefold()
+            if text in RfcHtmlHelper.FRONT_HEADINGS:
+                # すぐ前の段落がRFCの書誌情報と冒頭見出しに挟まれていれば、
+                # 書誌タイトルが略記されている古いデータでも本文タイトルを使う。
+                if index == 2 and contents[0].get(RfcJsonElem.Contents.RAW) and (
+                        'request for comments:' in contents[0][RfcJsonElem.Contents.TEXT].casefold()
+                ) and not any(contents[1].get(key) for key in (
+                    RfcJsonElem.Contents.RAW, RfcJsonElem.Contents.MONO
+                )):
+                    return 1
+                break
+            if paragraph.get(RfcJsonElem.Contents.SECTION_TITLE) and (
+                    RfcHtmlHelper.section_number(paragraph[RfcJsonElem.Contents.TEXT].strip())
+            ):
+                break
+            translation = ' '.join(paragraph.get(RfcJsonElem.Contents.JA, '').split())
+            if (english and text == english) or (japanese and translation == japanese):
+                return index
+        return None
 
     @staticmethod
     def is_front_heading(paragraph: dict) -> bool:
