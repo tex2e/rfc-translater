@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RFC 10095 - Protecting Credentials with HTTP APIs 日本語訳</title>
+  <meta name="description" content="RFC 10095は、認証付きHTTP APIでHTTPからHTTPSへのリダイレクトを行うと、最初のリクエストに含まれるBearerトークンやCookieなどの認証情報がネットワーク上に露出する問題を扱うBCPです。サーバにはHSTSとHTTPSレコードの併用、ポート80の接続拒否、認証情報へのSecure属性の付与、安全でないチャネルで受け取った認証情報への一律403応答と失効を推奨し、クライアントにはHSTSとHTTPSレコードへの対応、秘密のトークンを含むヘッダフィールドの非送信、既定でHTTPSのみを使う実装を求めています。プロトコルは規定せず、展開上の推奨事項を示す文書です。">
+  
+  <script>
+    // 描画前に表示設定を適用して、切り替え前の表示が一瞬見えるのを防ぐ。
+    // ダークテーマは、保存した設定がなければOSの設定（prefers-color-scheme）に従う
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem('isDarkMode'); } catch (e) {}
+      var dark = saved === null ? window.matchMedia('(prefers-color-scheme: dark)').matches : saved === 'true';
+      if (dark) document.documentElement.classList.add('dark-theme');
+    })();
+  </script>
+  <link rel="shortcut icon" type="image/x-icon" href="https://tex2e.github.io/rfc-translater/favicon.ico" />
+  <link rel="stylesheet" href="./bootstrap/css/bootstrap.min.css">
+  <link rel="stylesheet" href="./master.css">
+  <script src="./index.js"></script>
+
+</head>
+<body>
+  
+  <nav class="navbar navbar-expand navbar-light bg-light">
+    <a class="navbar-brand" href="index.html">RFC Trans</a>
+    <div class="collapse navbar-collapse" id="navbarText">
+      <div class="navbar-nav mr-auto">
+        <a class="nav-item nav-link" href="contact.html">Contact</a>
+      </div>
+      <div class="navbar-nav ml-auto">
+        <span class="navbar-text"><small>@tex2e</small></span>
+      </div>
+    </div>
+  </nav>
+
+  <span id="rfc_number" class="hidden">10095</span>
+  <div style="height: 1ex;"></div>
+  <div class="container">
+    <div>
+      <div class="alert alert-info" role="alert">
+        <h1 class="alert-heading h4">RFC 10095 - Protecting Credentials with HTTP APIs 日本語訳</h1>
+        <span class="URL">原文URL :
+          <a href="https://www.rfc-editor.org/rfc/rfc10095.html">
+            https://www.rfc-editor.org/rfc/rfc10095.html
+          </a>
+        </span><br>
+        <span class="title_ja">
+          タイトル : <strong>RFC 10095 - HTTP APIにおける認証情報の保護</strong></span><br>
+        <span class="updated_by">翻訳編集 : 自動生成</span><span id="rfc_status"></span><span id="rfc_wg"></span>
+      </div>
+      <div id="rfc_alert" class="hidden" role="alert">
+        <div class="alert alert-danger">
+          <span id="rfc_alert_obsoleted_by"></span>
+        </div>
+      </div>
+    </div>
+    <div id="rfc_summary">
+      <div class="card mb-3">
+        <div class="card-body">
+          <p class="card-text">[要約] RFC 10095は、認証付きHTTP APIでHTTPからHTTPSへのリダイレクトを行うと、最初のリクエストに含まれるBearerトークンやCookieなどの認証情報がネットワーク上に露出する問題を扱うBCPです。サーバにはHSTSとHTTPSレコードの併用、ポート80の接続拒否、認証情報へのSecure属性の付与、安全でないチャネルで受け取った認証情報への一律403応答と失効を推奨し、クライアントにはHSTSとHTTPSレコードへの対応、秘密のトークンを含むヘッダフィールドの非送信、既定でHTTPSのみを使う実装を求めています。プロトコルは規定せず、展開上の推奨事項を示す文書です。</p>
+        </div>
+      </div>
+    </div>
+    <div class="row" id="top-p1">
+      <div class="col-sm-12 col-md-12">
+        <pre class="text text-monospace">
+Internet Engineering Task Force (IETF)                           R. Salz
+Request for Comments: 10095                                    M. Bishop
+BCP: 249                                             Akamai Technologies
+Category: Best Current Practice                                M. Kleidl
+ISSN: 2070-1721                                              Transloadit
+                                                           December 2026
+        </pre>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-1 no-rule">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="Protecting-Credentials-with-HTTP-APIs">
+Protecting Credentials with HTTP APIs
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+HTTP APIにおける認証情報の保護
+        </h2>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-1 no-rule">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="Abstract">
+Abstract
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+概要
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="Abstract-p1">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+Redirecting HTTP requests to HTTPS is a common pattern for human-facing web resources. When this is done for authenticated HTTP API traffic, client credentials are exposed to the network. This document discusses the pitfalls of the redirect approach and makes deployment recommendations for authenticated HTTP APIs. It does not specify a protocol.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+HTTPリクエストをHTTPSへリダイレクトすることは、人が閲覧するWebリソースでは一般的なパターンです。認証付きのHTTP APIのトラフィックにこれを適用すると、クライアントの認証情報がネットワーク上に露出します。この文書では、リダイレクト方式の落とし穴を議論し、認証付きHTTP APIの展開に関する推奨事項を示します。プロトコルは規定しません。
+        </p>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-1">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="Status-of-This-Memo">
+Status of This Memo
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+この文書の位置付け
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="Status-of-This-Memo-p1">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+This memo documents an Internet Best Current Practice.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+このメモは、インターネットのベストカレントプラクティス (Best Current Practice) を記述するものです。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="Status-of-This-Memo-p2">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+This document is a product of the Internet Engineering Task Force (IETF). It represents the consensus of the IETF community. It has received public review and has been approved for publication by the Internet Engineering Steering Group (IESG). Further information on BCPs is available in Section 2 of RFC 7841.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+この文書は、Internet Engineering Task Force (IETF) の成果物です。IETFコミュニティのコンセンサスを表しています。公開レビューを受け、Internet Engineering Steering Group (IESG) により発行が承認されました。BCPの詳細は RFC 7841 の第2節に記載されています。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="Status-of-This-Memo-p3">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+Information about the current status of this document, any errata, and how to provide feedback on it may be obtained at https://www.rfc-editor.org/info/rfc10095.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+この文書の現在の状態、正誤表、およびフィードバックの方法に関する情報は https://www.rfc-editor.org/info/rfc10095 で入手できます。
+        </p>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-1">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="Copyright-Notice">
+Copyright Notice
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+著作権表示
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="Copyright-Notice-p1">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+Copyright (c) 2026 IETF Trust and the persons identified as the document authors. All rights reserved.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+Copyright (c) 2026 IETF Trust and the persons identified as the document authors. すべての権利を留保します。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="Copyright-Notice-p2">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+This document is subject to BCP 78 and the IETF Trust&#39;s Legal Provisions Relating to IETF Documents (https://trustee.ietf.org/license-info) in effect on the date of publication of this document. Please review these documents carefully, as they describe your rights and restrictions with respect to this document. Code Components extracted from this document must include Revised BSD License text as described in Section 4.e of the Trust Legal Provisions and are provided without warranty as described in the Revised BSD License.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+この文書は、BCP 78 および、この文書の発行日に有効な IETF Trust の IETF文書に関する法的規定 (https://trustee.ietf.org/license-info) の適用を受けます。これらの文書は、この文書に関するあなたの権利と制約を記述しているため、注意深く確認してください。この文書から抽出されるコードコンポーネントには、Trust Legal Provisions の第4.e節に記載された改訂BSDライセンスの文面を含めなければならず、改訂BSDライセンスに記載のとおり無保証で提供されます。
+        </p>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-1">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="Table-of-Contents">
+Table of Contents
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+目次
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="Table-of-Contents-p1">
+      <div class="col-sm-12 col-md-12">
+        <pre class="text toc toc-source" data-indent="3" hidden>1.  Introduction
+  1.1.  Requirements Language
+2.  Server Recommendations
+  2.1.  Pre-Connection Redirects
+  2.2.  Connection Blocking
+  2.3.  Credential Restriction
+  2.4.  Disclosure Response
+    2.4.1.  Credential Revocation
+3.  Client Recommendations
+  3.1.  Implement Relevant Protocols
+  3.2.  Respect Credential Restrictions
+  3.3.  Disallow Insecure by Default
+4.  Security Considerations
+5.  IANA Considerations
+6.  References
+  6.1.  Normative References
+  6.2.  Informative References
+Acknowledgments
+Authors&#39; Addresses</pre>
+        <div class="toc-scroll" role="region" aria-label="英語と日本語の目次" tabindex="0">
+          <div class="toc-grid">
+            <pre class="toc-cell" lang="en"><a href="#1--Introduction">   1.  Introduction</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#1--Introduction">   1.  はじめに</a></pre>
+            <pre class="toc-cell" lang="en"><a href="#1-1--Requirements-Language">     1.1.  Requirements Language</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#1-1--Requirements-Language">     1.1.  要求事項の表記</a></pre>
+            <pre class="toc-cell" lang="en"><a href="#2--Server-Recommendations">   2.  Server Recommendations</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#2--Server-Recommendations">   2.  サーバへの推奨事項</a></pre>
+            <pre class="toc-cell" lang="en"><a href="#2-1--Pre-Connection-Redirects">     2.1.  Pre-Connection Redirects</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#2-1--Pre-Connection-Redirects">     2.1.  接続前のリダイレクト</a></pre>
+            <pre class="toc-cell" lang="en"><a href="#2-2--Connection-Blocking">     2.2.  Connection Blocking</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#2-2--Connection-Blocking">     2.2.  接続のブロック</a></pre>
+            <pre class="toc-cell" lang="en"><a href="#2-3--Credential-Restriction">     2.3.  Credential Restriction</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#2-3--Credential-Restriction">     2.3.  認証情報の制限</a></pre>
+            <pre class="toc-cell" lang="en"><a href="#2-4--Disclosure-Response">     2.4.  Disclosure Response</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#2-4--Disclosure-Response">     2.4.  漏えい時の応答</a></pre>
+            <pre class="toc-cell" lang="en"><a href="#2-4-1--Credential-Revocation">       2.4.1.  Credential Revocation</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#2-4-1--Credential-Revocation">       2.4.1.  認証情報の失効</a></pre>
+            <pre class="toc-cell" lang="en"><a href="#3--Client-Recommendations">   3.  Client Recommendations</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#3--Client-Recommendations">   3.  クライアントへの推奨事項</a></pre>
+            <pre class="toc-cell" lang="en"><a href="#3-1--Implement-Relevant-Protocols">     3.1.  Implement Relevant Protocols</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#3-1--Implement-Relevant-Protocols">     3.1.  関連プロトコルの実装</a></pre>
+            <pre class="toc-cell" lang="en"><a href="#3-2--Respect-Credential-Restrictions">     3.2.  Respect Credential Restrictions</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#3-2--Respect-Credential-Restrictions">     3.2.  認証情報の制限の尊重</a></pre>
+            <pre class="toc-cell" lang="en"><a href="#3-3--Disallow-Insecure-by-Default">     3.3.  Disallow Insecure by Default</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#3-3--Disallow-Insecure-by-Default">     3.3.  既定で安全でない接続を許可しない</a></pre>
+            <pre class="toc-cell" lang="en"><a href="#4--Security-Considerations">   4.  Security Considerations</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#4--Security-Considerations">   4.  セキュリティに関する考慮事項</a></pre>
+            <pre class="toc-cell" lang="en"><a href="#5--IANA-Considerations">   5.  IANA Considerations</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#5--IANA-Considerations">   5.  IANAに関する考慮事項</a></pre>
+            <pre class="toc-cell" lang="en"><a href="#6--References">   6.  References</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#6--References">   6.  参考文献</a></pre>
+            <pre class="toc-cell" lang="en"><a href="#6-1--Normative-References">     6.1.  Normative References</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#6-1--Normative-References">     6.1.  引用文献</a></pre>
+            <pre class="toc-cell" lang="en"><a href="#6-2--Informative-References">     6.2.  Informative References</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#6-2--Informative-References">     6.2.  参考文献</a></pre>
+            <pre class="toc-cell" lang="en"><a href="#Acknowledgments">   Acknowledgments</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#Acknowledgments">   謝辞</a></pre>
+            <pre class="toc-cell" lang="en"><a href="#Authors-Addresses">   Authors&#39; Addresses</a></pre>
+            <pre class="toc-cell" lang="ja"><a href="#Authors-Addresses">   著者の住所</a></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-1">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="1--Introduction" data-section="1">
+1. Introduction
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+1. はじめに
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="1--Introduction-p1">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+It is a common pattern for HTTP servers to prefer serving resources over HTTPS. Because HTTPS uses TLS, clients receive authentication of the server and confidentiality of the resource bodies supplied by the server.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+HTTPサーバがリソースをHTTPSで提供することを優先するのは、一般的なパターンです。HTTPSはTLSを使用するため、クライアントはサーバの認証と、サーバが提供するリソース本体の機密性を得られます。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="1--Introduction-p2">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+In order to implement this preference, HTTP servers often listen for unencrypted requests and respond with a 3xx status code directing the client to the equivalent resource over an encrypted connection. For unauthenticated web browsing, this is a reasonable user experience bridge. Users often type bare hostnames (not URIs) into a user agent; if the user agent defaults to an unencrypted connection, the server can correct this default and require the use of encryption. This pattern is so well established that many HTTP server and intermediary implementations have a prominently displayed option to enable it automatically.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+この優先方針を実現するために、HTTPサーバは暗号化されていないリクエストを待ち受け、暗号化された接続上の同等のリソースへクライアントを誘導する3xxステータスコードで応答することがよくあります。認証なしのWebブラウジングでは、これは妥当なユーザー体験上の橋渡しです。ユーザーはホスト名のみ (URIではなく) をユーザーエージェントに入力することが多く、ユーザーエージェントの既定が暗号化なしの接続である場合、サーバはその既定を是正して暗号化の使用を要求できます。このパターンは広く定着しており、多くのHTTPサーバや中継装置の実装には、これを自動的に有効にするオプションが目立つ形で用意されています。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="1--Introduction-p3">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+When client authentication is used, more care must be taken. The client&#39;s initial request may include a Bearer token or other credential (such as a Cookie); once the request has been sent on the network, any passive attacker who can see the traffic can acquire this credential and use it.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+クライアント認証を使用する場合は、より慎重な扱いが必要です。クライアントの最初のリクエストにはBearerトークンやその他の認証情報 (Cookieなど) が含まれる可能性があり、リクエストがいったんネットワーク上に送信されると、トラフィックを観測できる受動的な攻撃者はこの認証情報を取得して使用できます。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="1--Introduction-p4">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+If the server performs a redirect in this situation, it does not mitigate exposure of the credential. Further, because the request will ultimately succeed if the client follows the redirect, an application developer or user who accidentally configures an unencrypted API endpoint will not necessarily notice the misconfiguration.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+この状況でサーバがリダイレクトを行っても、認証情報の露出は緩和されません。さらに、クライアントがリダイレクトに従えばリクエストは最終的に成功するため、暗号化されていないAPIエンドポイントを誤って設定したアプリケーション開発者やユーザーが、その設定ミスに気付くとは限りません。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="1--Introduction-p5">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+This document describes actions that API servers and clients should take in order to safeguard credentials. These recommendations are not directed at resources where no authentication is used. However, [PERPASS] establishes broader reasons to use HTTPS regardless of whether credentials are transmitted.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+この文書では、認証情報を保護するためにAPIサーバとクライアントが取るべき行動を説明します。これらの推奨事項は、認証を使用しないリソースを対象としたものではありません。ただし、[PERPASS] は、認証情報が送信されるかどうかにかかわらずHTTPSを使用するための、より幅広い理由を示しています。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="1--Introduction-p6">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+For decades, the established guidance has been to not send credentials in the clear. Nonetheless, a short check in May 2024 (see [BLOG]) found over two dozen websites that were vulnerable to the issue described in this document.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+数十年にわたり、認証情報を平文で送信しないことが確立されたガイダンスとなってきました。それにもかかわらず、2024年5月の簡易調査 ([BLOG] を参照) では、この文書で説明する問題に脆弱なWebサイトが24以上見つかりました。
+        </p>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-2">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="1-1--Requirements-Language" data-section="1.1">
+1.1. Requirements Language
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+1.1. 要求事項の表記
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="1-1--Requirements-Language-p1">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+The key words &#34;<span class="kw kw-must">MUST</span>&#34;, &#34;<span class="kw kw-mustnot">MUST NOT</span>&#34;, &#34;<span class="kw kw-must">REQUIRED</span>&#34;, &#34;<span class="kw kw-must">SHALL</span>&#34;, &#34;<span class="kw kw-mustnot">SHALL NOT</span>&#34;, &#34;<span class="kw kw-should">SHOULD</span>&#34;, &#34;<span class="kw kw-shouldnot">SHOULD NOT</span>&#34;, &#34;<span class="kw kw-should">RECOMMENDED</span>&#34;, &#34;<span class="kw kw-shouldnot">NOT RECOMMENDED</span>&#34;, &#34;<span class="kw kw-may">MAY</span>&#34;, and &#34;<span class="kw kw-may">OPTIONAL</span>&#34; in this document are to be interpreted as described in BCP 14 <a href="https://datatracker.ietf.org/doc/html/rfc2119">[RFC2119]</a> <a href="./rfc8174.html">[RFC8174]</a> when, and only when, they appear in all capitals, as shown here.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+この文書におけるキーワード &#34;<span class="kw kw-must">MUST</span>&#34;、&#34;<span class="kw kw-mustnot">MUST NOT</span>&#34;、&#34;<span class="kw kw-must">REQUIRED</span>&#34;、&#34;<span class="kw kw-must">SHALL</span>&#34;、&#34;<span class="kw kw-mustnot">SHALL NOT</span>&#34;、&#34;<span class="kw kw-should">SHOULD</span>&#34;、&#34;<span class="kw kw-shouldnot">SHOULD NOT</span>&#34;、&#34;<span class="kw kw-should">RECOMMENDED</span>&#34;、&#34;<span class="kw kw-shouldnot">NOT RECOMMENDED</span>&#34;、&#34;<span class="kw kw-may">MAY</span>&#34;、&#34;<span class="kw kw-may">OPTIONAL</span>&#34; は、ここに示すようにすべて大文字で現れる場合に限り、BCP 14 <a href="https://datatracker.ietf.org/doc/html/rfc2119">[RFC2119]</a> <a href="./rfc8174.html">[RFC8174]</a> で説明されているとおりに解釈されます。
+        </p>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-1">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="2--Server-Recommendations" data-section="2">
+2. Server Recommendations
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+2. サーバへの推奨事項
+        </h2>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-2">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="2-1--Pre-Connection-Redirects" data-section="2.1">
+2.1. Pre-Connection Redirects
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+2.1. 接続前のリダイレクト
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="2-1--Pre-Connection-Redirects-p1">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+Various mechanisms are available to inform clients that unencrypted requests to a server are never appropriate, including:
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+暗号化されていないリクエストをサーバに送るのは決して適切ではないことをクライアントに知らせる仕組みは、次のようにいくつかあります。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="2-1--Pre-Connection-Redirects-p2">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-6 bullet">
+<span class="bullet-mark">*</span> HTTP Strict Transport Security (HSTS) <a href="./rfc6797.html">[RFC6797]</a> informs clients who make a successful connection over HTTPS that secure connections will be a requirement in the future.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-6 bullet">
+<span class="bullet-mark">*</span> HTTP Strict Transport Security (HSTS) <a href="./rfc6797.html">[RFC6797]</a> は、HTTPSで接続に成功したクライアントに対し、今後は安全な接続が必須になることを知らせます。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="2-1--Pre-Connection-Redirects-p3">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-6 bullet">
+<span class="bullet-mark">*</span> HTTPS DNS records <a href="./rfc9460.html">[RFC9460]</a> inform clients at connection time to use only secure connections to the indicated server.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-6 bullet">
+<span class="bullet-mark">*</span> HTTPS DNSレコード <a href="./rfc9460.html">[RFC9460]</a> は、接続時にクライアントへ、示されたサーバに対して安全な接続のみを使用するよう知らせます。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="2-1--Pre-Connection-Redirects-p4">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+Neither mechanism is foolproof. An attacker with control of the network or the DNS server could block resolution of HTTPS records for a client connecting to a new server, while HSTS requires a successful prior connection to the server and relies on the client to implement persistent storage of the HSTS directive.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+どちらの仕組みも万全ではありません。ネットワークまたはDNSサーバを制御する攻撃者は、新しいサーバに接続するクライアントに対するHTTPSレコードの名前解決を妨害でき、HSTSはサーバへの事前の接続成功を必要とし、さらにクライアントがHSTSディレクティブの永続的な保存を実装していることに依存します。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="2-1--Pre-Connection-Redirects-p5">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+Used together, however, both approaches make clients less likely to send any requests over an insecure channel. HTTP API servers with authenticated endpoints <span class="kw kw-should">SHOULD</span> employ both mechanisms.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+しかし、両方を併用すれば、クライアントが安全でないチャネルでリクエストを送る可能性はより低くなります。認証付きエンドポイントを持つHTTP APIサーバは、両方の仕組みを採用すべきです (<span class="kw kw-should">SHOULD</span>)。
+        </p>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-2">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="2-2--Connection-Blocking" data-section="2.2">
+2.2. Connection Blocking
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+2.2. 接続のブロック
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="2-2--Connection-Blocking-p1">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+If an API request succeeds despite having an unencrypted endpoint configured, the developer or user is less likely to notice the misconfiguration. Where possible, it is advantageous for such a misconfiguration to fail immediately so that the error can be noticed and corrected.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+暗号化されていないエンドポイントが設定されているにもかかわらずAPIリクエストが成功すると、開発者やユーザーは設定ミスに気付きにくくなります。可能であれば、そのような設定ミスはただちに失敗させ、エラーに気付いて修正できるようにするのが有利です。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="2-2--Connection-Blocking-p2">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+HTTP API servers <span class="kw kw-may">MAY</span> induce such an early failure by not accepting unencrypted connections, e.g., on port 80. This makes it impossible for a client to send a credential over an insecure channel to the authentic server, as no such channel can be opened. HTTP API servers <span class="kw kw-may">MAY</span> alternatively restrict connections on port 80 to network sources that are more trusted, such as a VPN or virtual network interface.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+HTTP APIサーバは、たとえばポート80で暗号化されていない接続を受け付けないことで、そのような早期の失敗を引き起こしてもよい (<span class="kw kw-may">MAY</span>)。これにより、安全でないチャネルが開けなくなるため、クライアントが正規のサーバへ安全でないチャネルで認証情報を送ることは不可能になります。HTTP APIサーバは代替として、ポート80への接続を、VPNや仮想ネットワークインターフェイスなど、より信頼できるネットワーク送信元に限定してもよい (<span class="kw kw-may">MAY</span>)。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="2-2--Connection-Blocking-p3">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+However, this mitigation is limited against active network attackers, who can impersonate the HTTP API server and accept the client&#39;s insecure connection attempt.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+ただし、この緩和策は、HTTP APIサーバになりすましてクライアントの安全でない接続試行を受け入れることができる能動的なネットワーク攻撃者に対しては限定的です。
+        </p>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-2">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="2-3--Credential-Restriction" data-section="2.3">
+2.3. Credential Restriction
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+2.3. 認証情報の制限
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="2-3--Credential-Restriction-p1">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+Whenever possible, credentials should include an indicator to clients that the credential is restricted to secure contexts. For example, Cookie-based authentication <span class="kw kw-should">SHOULD</span> include the Secure attribute described in Section 4.1.2.5 of <a href="./rfc6265.html">[RFC6265]</a>. Bearer tokens <span class="kw kw-may">MAY</span> use the format described in <a href="./rfc8959.html">[RFC8959]</a> to indicate the expected usage to the client.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+可能な限り、認証情報には、それが安全なコンテキストに限定されていることをクライアントに示す指標を含めるべきです。たとえば、Cookieベースの認証では、<a href="./rfc6265.html">[RFC6265]</a> の4.1.2.5節で説明されているSecure属性を含めるべきです (<span class="kw kw-should">SHOULD</span>)。Bearerトークンは、想定される使用方法をクライアントに示すために、<a href="./rfc8959.html">[RFC8959]</a> で説明されている形式を使用してもよい (<span class="kw kw-may">MAY</span>)。
+        </p>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-2">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="2-4--Disclosure-Response" data-section="2.4">
+2.4. Disclosure Response
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+2.4. 漏えい時の応答
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="2-4--Disclosure-Response-p1">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+Some deployments might not find it feasible to completely block unencrypted connections, whether because the hostname is shared with unauthenticated endpoints or for infrastructure reasons. Therefore, HTTP API servers need a response for when a credential has been received over an insecure channel.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+ホスト名が認証なしのエンドポイントと共有されている、あるいはインフラ上の理由により、暗号化されていない接続を完全にブロックすることが現実的でない展開もあります。したがって、HTTP APIサーバには、安全でないチャネルで認証情報を受信した場合の応答が必要です。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="2-4--Disclosure-Response-p2">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+HTTP status code 403 (Forbidden) indicates that &#34;the server understood the request but refuses to fulfill it&#34; <a href="./rfc9110.html">[RFC9110]</a>. While this is generally understood to mean that &#34;the server considers [the credentials] insufficient to grant access&#34;, <a href="./rfc9110.html">[RFC9110]</a> also states that &#34;a request might be forbidden for reasons unrelated to the credentials&#34;. HTTP API servers <span class="kw kw-should">SHOULD</span> return status code 403 to all requests received over an insecure channel if they include any kind of credential, regardless of their validity.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+HTTPステータスコード403 (Forbidden) は、「サーバはリクエストを理解したが、その実行を拒否する」ことを示します <a href="./rfc9110.html">[RFC9110]</a>。これは一般に「サーバが [認証情報] ではアクセスを許可するには不十分と見なす」という意味に理解されますが、<a href="./rfc9110.html">[RFC9110]</a> は「リクエストが禁止される理由は認証情報と無関係な場合もある」とも述べています。HTTP APIサーバは、安全でないチャネルで受信したリクエストに何らかの認証情報が含まれている場合、その有効性にかかわらず、すべてのリクエストに対してステータスコード403を返すべきです (<span class="kw kw-should">SHOULD</span>)。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="2-4--Disclosure-Response-p3">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+Because a difference in behavior would enable attackers to guess and check possible credentials, an HTTP API server <span class="kw kw-must">MUST</span> return the same client response regardless of whether a credential presented over an insecure connection is valid or invalid. Differences in behavior <span class="kw kw-must">MUST</span> only be visible on subsequent use of the credential over a secure channel.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+挙動に差があると、攻撃者が認証情報を推測して確認できてしまうため、HTTP APIサーバは、安全でない接続で提示された認証情報が有効か無効かにかかわらず、同じクライアント応答を返さなければなりません (<span class="kw kw-must">MUST</span>)。挙動の違いは、その認証情報を以降に安全なチャネルで使用したときにのみ見えるようにしなければなりません (<span class="kw kw-must">MUST</span>)。
+        </p>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-3">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="2-4-1--Credential-Revocation" data-section="2.4.1">
+2.4.1. Credential Revocation
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+2.4.1. 認証情報の失効
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="2-4-1--Credential-Revocation-p1">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+When a request is received over an unencrypted channel, the presented credential is potentially compromised. HTTP API servers <span class="kw kw-should">SHOULD</span> revoke such credentials immediately. When the credential is next used over a secure channel, the server <span class="kw kw-may">MAY</span> return an error that indicates why the credential was revoked.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+暗号化されていないチャネルでリクエストを受信した場合、提示された認証情報は侵害された可能性があります。HTTP APIサーバは、そのような認証情報をただちに失効させるべきです (<span class="kw kw-should">SHOULD</span>)。その認証情報が次に安全なチャネルで使用されたとき、サーバは、認証情報が失効した理由を示すエラーを返してもよい (<span class="kw kw-may">MAY</span>)。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="2-4-1--Credential-Revocation-p2">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+Credentials in a request can take on different forms. API keys and tokens are simple modes for authentication, but they can be abused by attackers to forge requests and hence should be revoked if compromised. Requests can also be authenticated using derived values, where they only include digital signatures or message authentication codes (MACs) derived from credentials but not the credentials themselves. Since an attacker cannot abuse the derived values to forge requests, the server <span class="kw kw-may">MAY</span> choose not to revoke the credentials in this case.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+リクエスト内の認証情報にはさまざまな形式があります。APIキーやトークンは認証の単純な方式ですが、攻撃者にリクエストの偽造に悪用される可能性があるため、侵害された場合は失効させるべきです。リクエストは、認証情報そのものを含まず、認証情報から導出したデジタル署名やメッセージ認証コード (MAC) だけを含む導出値を使って認証することもできます。攻撃者は導出値を悪用してリクエストを偽造できないため、この場合、サーバは認証情報を失効させないことを選んでもよい (<span class="kw kw-may">MAY</span>)。
+        </p>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-1">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="3--Client-Recommendations" data-section="3">
+3. Client Recommendations
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+3. クライアントへの推奨事項
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="3--Client-Recommendations-p1">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+The following recommendations increase the success rate of the server recommendations above.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+次の推奨事項は、上記のサーバへの推奨事項の成功率を高めます。
+        </p>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-2">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="3-1--Implement-Relevant-Protocols" data-section="3.1">
+3.1. Implement Relevant Protocols
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+3.1. 関連プロトコルの実装
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="3-1--Implement-Relevant-Protocols-p1">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+Clients <span class="kw kw-should">SHOULD</span> support and query for HTTPS records <a href="./rfc9460.html">[RFC9460]</a> when establishing a connection. This gives HTTP API servers an opportunity to provide more complete information about capabilities, some of which are security-relevant.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+クライアントは、接続を確立する際に、HTTPSレコード <a href="./rfc9460.html">[RFC9460]</a> をサポートして問い合わせるべきです (<span class="kw kw-should">SHOULD</span>)。これにより、HTTP APIサーバは、機能に関するより完全な情報を提供する機会を得ます。その情報の一部はセキュリティに関係します。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="3-1--Implement-Relevant-Protocols-p2">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+Clients <span class="kw kw-should">SHOULD</span> respect HSTS header fields <a href="./rfc6797.html">[RFC6797]</a> received from a server. This includes implementing persistent storage of HSTS indications received from the server.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+クライアントは、サーバから受信したHSTSヘッダフィールド <a href="./rfc6797.html">[RFC6797]</a> を尊重すべきです (<span class="kw kw-should">SHOULD</span>)。これには、サーバから受信したHSTSの指示を永続的に保存する実装が含まれます。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="3-1--Implement-Relevant-Protocols-p3">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+Clients that do not follow one or both of these recommendations might not understand the requirements of the server and could have their traffic denied upon receipt, perhaps after having exposed authentication material in cleartext on the Internet.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+これらの推奨事項の一方または両方に従わないクライアントは、サーバの要件を理解できず、場合によってはインターネット上で認証情報を平文のまま露出した後に、受信したトラフィックを拒否される可能性があります。
+        </p>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-2">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="3-2--Respect-Credential-Restrictions" data-section="3.2">
+3.2. Respect Credential Restrictions
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+3.2. 認証情報の制限の尊重
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="3-2--Respect-Credential-Restrictions-p1">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+<a href="./rfc6265.html">[RFC6265]</a> prohibits sending a Cookie with the Secure attribute over an insecure channel.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+<a href="./rfc6265.html">[RFC6265]</a> は、Secure属性付きのCookieを安全でないチャネルで送信することを禁止しています。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="3-2--Respect-Credential-Restrictions-p2">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+Clients <span class="kw kw-mustnot">MUST NOT</span> send any header field that contains a secret token over an insecure channel. Such header fields include Authorization and Proxy-Authorization, which are described in Sections 11.6.2 and 11.7.2 of <a href="./rfc9110.html">[RFC9110]</a>, respectively.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+クライアントは、秘密のトークンを含むヘッダフィールドを、安全でないチャネルで送信してはなりません (<span class="kw kw-mustnot">MUST NOT</span>)。そのようなヘッダフィールドには、それぞれ <a href="./rfc9110.html">[RFC9110]</a> の11.6.2節と11.7.2節で説明されているAuthorizationとProxy-Authorizationが含まれます。
+        </p>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-2">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="3-3--Disallow-Insecure-by-Default" data-section="3.3">
+3.3. Disallow Insecure by Default
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+3.3. 既定で安全でない接続を許可しない
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="3-3--Disallow-Insecure-by-Default-p1">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+When authentication is used, clients <span class="kw kw-should">SHOULD</span> require an explicit indication (distinct from the provided URI) from the user or caller stating that an insecure context is expected. Depending on the interface, this indication might be a UI preference or an API flag.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+認証を使用する場合、クライアントは、安全でないコンテキストが想定されていることを示す明示的な指示を、(指定されたURIとは別に) ユーザーまたは呼び出し元に求めるべきです (<span class="kw kw-should">SHOULD</span>)。インターフェイスによって、この指示はUIの設定であったり、APIのフラグであったりします。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="3-3--Disallow-Insecure-by-Default-p2">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+Absent such an indication, clients of HTTP APIs <span class="kw kw-must">MUST</span> implement and use HTTPS exclusively.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+そのような指示がない場合、HTTP APIのクライアントは、HTTPSのみを実装して使用しなければなりません (<span class="kw kw-must">MUST</span>)。
+        </p>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-1">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="4--Security-Considerations" data-section="4">
+4. Security Considerations
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+4. セキュリティに関する考慮事項
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="4--Security-Considerations-p1">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+This document describes how to mitigate the exposure of client credentials to the network through plaintext HTTP requests.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+この文書では、平文のHTTPリクエストによってクライアントの認証情報がネットワークに露出することを緩和する方法を説明しました。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="4--Security-Considerations-p2">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+The behavior recommended in Section 2.4.1 creates the potential for a denial-of-service attack in which an attacker guesses many possible credentials over an unencrypted connection in hopes of discovering and revoking a valid one.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+2.4.1節で推奨される挙動は、攻撃者が暗号化されていない接続で多数の認証情報を推測し、有効なものを見つけて失効させることを狙うサービス拒否攻撃の可能性を生みます。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="4--Security-Considerations-p3">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+HTTP API servers implementing this mitigation <span class="kw kw-must">MUST</span> also guard against such attacks, for example, by limiting the number of requests before closing the connection and rate-limiting the establishment of insecure connections.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+この緩和策を実装するHTTP APIサーバは、たとえば、接続を閉じるまでのリクエスト数を制限したり、安全でない接続の確立にレート制限をかけたりするなどして、そのような攻撃にも備えなければなりません (<span class="kw kw-must">MUST</span>)。
+        </p>
+      </div>
+    </div>
+    <div class="row" id="4--Security-Considerations-p4">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+This type of behavior can also occur when a legitimate client misbehaves and routinely sends credentials over HTTP. HTTP API servers may wish to consider alternatives such as a notification or grace period before revocation.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+この種の挙動は、正当なクライアントが誤動作し、認証情報を日常的にHTTPで送信している場合にも起こりえます。HTTP APIサーバは、失効の前に通知や猶予期間を設けるなどの代替策を検討するとよいでしょう。
+        </p>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-1">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="5--IANA-Considerations" data-section="5">
+5. IANA Considerations
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+5. IANAに関する考慮事項
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="5--IANA-Considerations-p1">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+This document has no IANA actions.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+この文書にはIANAへの要請事項はありません。
+        </p>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-1">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="6--References" data-section="6">
+6. References
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+6. 参考文献
+        </h2>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-2">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="6-1--Normative-References" data-section="6.1">
+6.1. Normative References
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+6.1. 引用文献
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="6-1--Normative-References-p1">
+      <div class="col-sm-12 col-md-12">
+        <pre class="text text-monospace">
+   [PERPASS]  Farrell, S. and H. Tschofenig, &#34;Pervasive Monitoring Is an
+              Attack&#34;, BCP 188, RFC 7258, DOI 10.17487/RFC7258, May
+              2014, &lt;https://www.rfc-editor.org/info/rfc7258&gt;.
+        </pre>
+      </div>
+    </div>
+    <div class="row" id="6-1--Normative-References-p2">
+      <div class="col-sm-12 col-md-12">
+        <pre class="text text-monospace">
+   <a href="https://datatracker.ietf.org/doc/html/rfc2119">[RFC2119]</a>  Bradner, S., &#34;Key words for use in RFCs to Indicate
+              Requirement Levels&#34;, BCP 14, RFC 2119,
+              DOI 10.17487/RFC2119, March 1997,
+              &lt;https://www.rfc-editor.org/info/rfc2119&gt;.
+        </pre>
+      </div>
+    </div>
+    <div class="row" id="6-1--Normative-References-p3">
+      <div class="col-sm-12 col-md-12">
+        <pre class="text text-monospace">
+   <a href="./rfc6265.html">[RFC6265]</a>  Barth, A., &#34;HTTP State Management Mechanism&#34;, RFC 6265,
+              DOI 10.17487/RFC6265, April 2011,
+              &lt;https://www.rfc-editor.org/info/rfc6265&gt;.
+        </pre>
+      </div>
+    </div>
+    <div class="row" id="6-1--Normative-References-p4">
+      <div class="col-sm-12 col-md-12">
+        <pre class="text text-monospace">
+   <a href="./rfc6797.html">[RFC6797]</a>  Hodges, J., Jackson, C., and A. Barth, &#34;HTTP Strict
+              Transport Security (HSTS)&#34;, RFC 6797,
+              DOI 10.17487/RFC6797, November 2012,
+              &lt;https://www.rfc-editor.org/info/rfc6797&gt;.
+        </pre>
+      </div>
+    </div>
+    <div class="row" id="6-1--Normative-References-p5">
+      <div class="col-sm-12 col-md-12">
+        <pre class="text text-monospace">
+   <a href="./rfc8174.html">[RFC8174]</a>  Leiba, B., &#34;Ambiguity of Uppercase vs Lowercase in RFC
+              2119 Key Words&#34;, BCP 14, RFC 8174, DOI 10.17487/RFC8174,
+              May 2017, &lt;https://www.rfc-editor.org/info/rfc8174&gt;.
+        </pre>
+      </div>
+    </div>
+    <div class="row" id="6-1--Normative-References-p6">
+      <div class="col-sm-12 col-md-12">
+        <pre class="text text-monospace">
+   <a href="./rfc9110.html">[RFC9110]</a>  Fielding, R., Ed., Nottingham, M., Ed., and J. Reschke,
+              Ed., &#34;HTTP Semantics&#34;, STD 97, RFC 9110,
+              DOI 10.17487/RFC9110, June 2022,
+              &lt;https://www.rfc-editor.org/info/rfc9110&gt;.
+        </pre>
+      </div>
+    </div>
+    <div class="row" id="6-1--Normative-References-p7">
+      <div class="col-sm-12 col-md-12">
+        <pre class="text text-monospace">
+   <a href="./rfc9460.html">[RFC9460]</a>  Schwartz, B., Bishop, M., and E. Nygren, &#34;Service Binding
+              and Parameter Specification via the DNS (SVCB and HTTPS
+              Resource Records)&#34;, RFC 9460, DOI 10.17487/RFC9460,
+              November 2023, &lt;https://www.rfc-editor.org/info/rfc9460&gt;.
+        </pre>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-2">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="6-2--Informative-References" data-section="6.2">
+6.2. Informative References
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+6.2. 参考文献
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="6-2--Informative-References-p1">
+      <div class="col-sm-12 col-md-12">
+        <pre class="text text-monospace">
+   [BLOG]     Viide, J., &#34;Your API Shouldn&#39;t Redirect HTTP to HTTPS&#34;,
+              May 2024, &lt;https://jviide.iki.fi/http-redirects&gt;.
+        </pre>
+      </div>
+    </div>
+    <div class="row" id="6-2--Informative-References-p2">
+      <div class="col-sm-12 col-md-12">
+        <pre class="text text-monospace">
+   <a href="./rfc8959.html">[RFC8959]</a>  Nottingham, M., &#34;The &#34;secret-token&#34; URI Scheme&#34;, RFC 8959,
+              DOI 10.17487/RFC8959, January 2021,
+              &lt;https://www.rfc-editor.org/info/rfc8959&gt;.
+        </pre>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-1">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="Acknowledgments">
+Acknowledgments
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+謝辞
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="Acknowledgments-p1">
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+We are grateful to Joachim Viide for the blog post [BLOG] that brought up the issue discussed in this document.
+        </p>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <p class="text indent-3">
+この文書で議論している問題を提起したブログ記事 [BLOG] を書いてくれた Joachim Viide 氏に感謝します。
+        </p>
+      </div>
+    </div>
+    <div class="row sec-row sec-level-1">
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2" id="Authors-Addresses">
+Authors&#39; Addresses
+        </h2>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <h2 class="text mt-2">
+著者の住所
+        </h2>
+      </div>
+    </div>
+    <div class="row" id="Authors-Addresses-p1">
+      <div class="col-sm-12 col-md-12">
+        <pre class="text text-monospace">
+   Rich Salz
+   Akamai Technologies
+   Email: rsalz@akamai.com
+        </pre>
+      </div>
+    </div>
+    <div class="row" id="Authors-Addresses-p2">
+      <div class="col-sm-12 col-md-12">
+        <pre class="text text-monospace">
+   Mike Bishop
+   Akamai Technologies
+   Email: mbishop@evequefou.be
+        </pre>
+      </div>
+    </div>
+    <div class="row" id="Authors-Addresses-p3">
+      <div class="col-sm-12 col-md-12">
+        <pre class="text text-monospace">
+   Marius Kleidl
+   Transloadit
+   Email: ietf@mariuskleidl.net
+        </pre>
+      </div>
+    </div>
+  </div>
+  <div id="rfc_footer"></div>
+</body>
+</html>
