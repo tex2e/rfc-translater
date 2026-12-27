@@ -82,6 +82,7 @@ class RfcUi {
     this._dispDarkmodeButton();
 
     if (this.rfcNumber) {
+      this._setBodyLanguages();
       // 段落ごとの操作ボタン（リンクのコピー・原文・誤訳の報告）
       this._setupRowTools();
       // 目次と現在の節名の表示
@@ -92,6 +93,18 @@ class RfcUi {
       new RfcInPageLinkUi().setup();
       // 本文中のRFC・節・参考文献へのリンクにマウスを乗せたときの概要表示
       new RfcLinkPreviewUi(this.rfcNumber).setup();
+    }
+  }
+
+  // 生成済みの旧ページにも、本文の実際の言語を指定する。
+  _setBodyLanguages() {
+    const paired = document.querySelectorAll('.container > .row > .col-md-6 > :is(.text, .mono-render):not([lang])');
+    for (const text of paired) {
+      text.lang = text.parentElement.matches(':first-child') ? 'en' : 'ja';
+    }
+    const originals = document.querySelectorAll('.container > .row > .col-md-12 > pre.text:not([lang])');
+    for (const text of originals) {
+      text.lang = 'en';
     }
   }
 
@@ -1371,7 +1384,7 @@ class RfcSectionNavUi {
         anchorId: heading ? heading.id : row.id,
         level: m ? parseInt(m[1]) : 1,
         en: en,
-        ja: ja || en,
+        ja: ja,
       };
     }).filter(entry => entry.anchorId);
   }
@@ -1436,21 +1449,28 @@ class RfcSectionNavUi {
     }
     if (current !== this.barEntry) {
       this.barEntry = current;
-      this.barCurrent.textContent = current ? this._entryTitle(current) : '';
+      if (current) {
+        this._setEntryTitle(this.barCurrent, current);
+      } else {
+        this.barCurrent.textContent = '';
+        this.barCurrent.removeAttribute('lang');
+      }
       this.barCurrent.title = current ? current.en : '';
       this.barCurrent.href = current ? `#${current.anchorId}` : '#';
     }
   }
 
-  _entryTitle(entry) {
-    return this.readingMode === 'en' ? entry.en : entry.ja;
+  _setEntryTitle(link, entry) {
+    const showEnglish = this.readingMode === 'en' || !entry.ja;
+    link.textContent = showEnglish ? entry.en : entry.ja;
+    link.lang = showEnglish ? 'en' : 'ja';
   }
 
   setReadingMode(mode) {
     this.readingMode = mode;
     this.entries.forEach(entry => {
       if (entry.tocItem) {
-        entry.tocItem.textContent = this._entryTitle(entry);
+        this._setEntryTitle(entry.tocItem, entry);
       }
     });
     if (this.bar) {
@@ -1477,7 +1497,7 @@ class RfcSectionNavUi {
       const a = document.createElement('a');
       a.href = `#${entry.anchorId}`;
       a.classList.add('rfc-toc-item', `rfc-toc-level-${entry.level}`);
-      a.textContent = this._entryTitle(entry);
+      this._setEntryTitle(a, entry);
       a.title = entry.en;
       a.dataset.search = `${entry.ja} ${entry.en}`.normalize('NFKC').toLowerCase();
       entry.tocItem = a;
