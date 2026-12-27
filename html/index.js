@@ -87,11 +87,60 @@ class RfcUi {
       // 目次と現在の節名の表示
       this.sectionNav = new RfcSectionNavUi();
       this.sectionNav.setup();
+      this._setupReadingMode();
       // 本文中の「Section 4.2」「[BBK17]」を、節・参考文献へのページ内リンクにする
       new RfcInPageLinkUi().setup();
       // 本文中のRFC・節・参考文献へのリンクにマウスを乗せたときの概要表示
       new RfcLinkPreviewUi(this.rfcNumber).setup();
     }
+  }
+
+  _setupReadingMode() {
+    const container = document.querySelector('.container');
+    const bar = this.sectionNav.bar;
+    if (!container || !bar) {
+      return;
+    }
+    let hasPairs = false;
+    for (const row of container.querySelectorAll(':scope > .row')) {
+      const columns = row.querySelectorAll(':scope > .col-md-6');
+      if (columns.length !== 2) {
+        continue;
+      }
+      hasPairs = true;
+      row.classList.add('rfc-reading-pair');
+      if (!columns[1].textContent.trim()) {
+        row.classList.add('rfc-reading-untranslated');
+      }
+    }
+    if (!hasPairs) {
+      return;
+    }
+
+    const select = document.createElement('select');
+    select.className = 'rfc-reading-select';
+    select.setAttribute('aria-label', '本文の表示');
+    select.add(new Option('対訳', 'parallel'));
+    select.add(new Option('日本語', 'ja'));
+    select.add(new Option('原文', 'en'));
+    bar.appendChild(select);
+    let saved = null;
+    try { saved = localStorage.getItem('rfcReadingMode'); } catch (e) { /* 保存不可 */ }
+    select.value = saved === 'ja' || saved === 'en' ? saved : 'parallel';
+    container.dataset.rfcReading = select.value;
+    this.sectionNav.setReadingMode(select.value);
+    select.addEventListener('change', () => {
+      // 固定バーで切り替えたときは、表示中の段落の位置を保つ。
+      const row = document.elementFromPoint(window.innerWidth / 2, bar.getBoundingClientRect().bottom + 16)
+        ?.closest('.row[id], .sec-row');
+      const top = row?.getBoundingClientRect().top;
+      container.dataset.rfcReading = select.value;
+      if (row) {
+        window.scrollBy(0, row.getBoundingClientRect().top - top);
+      }
+      this.sectionNav.setReadingMode(select.value);
+      try { localStorage.setItem('rfcReadingMode', select.value); } catch (e) { /* 保存不可 */ }
+    });
   }
 
   _isDraft() {
@@ -419,8 +468,8 @@ class RfcUi {
     const pageUrl = `${location.origin}${location.pathname}`;
     const sectionLabel = heading && heading.dataset.section ? ` §${heading.dataset.section}` : '';
     const texts = row.querySelectorAll('.text');
-    const en = texts[0] ? texts[0].innerText : '';
-    const ja = texts[1] ? texts[1].innerText : '';
+    const en = texts[0]?.innerText || texts[0]?.textContent || '';
+    const ja = texts[1]?.innerText || texts[1]?.textContent || '';
     const title = `RFC ${this.rfcNumber}${sectionLabel} の翻訳の誤り`;
     const lines = [];
     lines.push(`対象: ${pageUrl}#${anchorId}`, '');
@@ -1387,9 +1436,26 @@ class RfcSectionNavUi {
     }
     if (current !== this.barEntry) {
       this.barEntry = current;
-      this.barCurrent.textContent = current ? current.ja : '';
+      this.barCurrent.textContent = current ? this._entryTitle(current) : '';
       this.barCurrent.title = current ? current.en : '';
       this.barCurrent.href = current ? `#${current.anchorId}` : '#';
+    }
+  }
+
+  _entryTitle(entry) {
+    return this.readingMode === 'en' ? entry.en : entry.ja;
+  }
+
+  setReadingMode(mode) {
+    this.readingMode = mode;
+    this.entries.forEach(entry => {
+      if (entry.tocItem) {
+        entry.tocItem.textContent = this._entryTitle(entry);
+      }
+    });
+    if (this.bar) {
+      this.barEntry = undefined;
+      this._update();
     }
   }
 
@@ -1411,7 +1477,7 @@ class RfcSectionNavUi {
       const a = document.createElement('a');
       a.href = `#${entry.anchorId}`;
       a.classList.add('rfc-toc-item', `rfc-toc-level-${entry.level}`);
-      a.textContent = entry.ja;
+      a.textContent = this._entryTitle(entry);
       a.title = entry.en;
       a.dataset.search = `${entry.ja} ${entry.en}`.normalize('NFKC').toLowerCase();
       entry.tocItem = a;
