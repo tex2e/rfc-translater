@@ -2398,7 +2398,7 @@ class RfcListUi {
       this._openFirst();
     });
     // ブラウザの「戻る」で入力が復元されたときにも結果を反映する
-    this._update();
+    this._update().then(() => document.querySelector('#RFCs').classList.add('rfc-list-ready'));
   }
 
   // 検索用インデックスの作成
@@ -2410,7 +2410,9 @@ class RfcListUi {
       const keywords = this._normalize(titleEn ? titleEn.textContent : el.innerText).split(/\s+/)
         .filter(x => !x.match(/^(?:rfc|-)?$/))
         .map(x => x.replace(/[-()/:,]/g, ''));
-      this.items.push({ el, rfcNumber, keywords,
+      const next = el.nextElementSibling;
+      const successors = next && next.classList.contains('rfc-successors') ? next : null;
+      this.items.push({ el, rfcNumber, keywords, successors,
         titleJa: titleJa ? this._normalize(titleJa.textContent) : null });
     });
     // 生成済みの一覧では、表示中の日本語タイトルをそのまま検索に使う。
@@ -2426,16 +2428,17 @@ class RfcListUi {
     return text.normalize('NFKC').toLowerCase();
   }
 
-  _findExactNumber(query) {
-    const m = this._normalize(query).trim().match(/^(?:rfc\s*)?(\d+)$/);
-    return m ? this.visibleItems.find(item => item.rfcNumber === String(parseInt(m[1]))) : null;
+  _requestedRfcNumber(query) {
+    const match = query.match(/^(?:rfc\s*)?(\d+)$/);
+    return match ? match[1].replace(/^0+(?=\d)/, '') : null;
   }
 
   // 現在の入力で検索し直してから、先頭の検索結果を開く
   // （日本語タイトルの取得中に押されたときも、取得後の結果で開く）
   async _openFirst() {
     await this._update();
-    const target = this._findExactNumber(this.domSearch.value) || this.visibleItems[0];
+    const number = this._requestedRfcNumber(this._normalize(this.domSearch.value).trim());
+    const target = this.visibleItems.find(item => item.rfcNumber === number) || this.visibleItems[0];
     if (target) {
       window.location.href = target.el.getAttribute('href');
     }
@@ -2453,13 +2456,18 @@ class RfcListUi {
       return this._loadTitlesJa().then(() => this._update());
     }
 
-    const matcher = this._makeMatcher(query, needsJa);
+    const number = this._requestedRfcNumber(query);
+    const matcher = this._makeMatcher(query, needsJa, number);
     const visible = [];
     for (const item of this.items) {
       const show = matcher(item)
         && (!status || item.el.dataset.st === status)
-        && (!hideObsoleted || !item.el.classList.contains(RfcListUi.CSSCLASS_OBSOLETED));
+        && (item.rfcNumber === number || !hideObsoleted
+          || !item.el.classList.contains(RfcListUi.CSSCLASS_OBSOLETED));
       item.el.classList.toggle(RfcListUi.CSSCLASS_HIDE, !show);
+      if (item.successors) {
+        item.successors.hidden = !show;
+      }
       if (show) {
         visible.push(item);
       }
@@ -2476,11 +2484,10 @@ class RfcListUi {
     return Promise.resolve();
   }
 
-  _makeMatcher(query, needsJa) {
+  _makeMatcher(query, needsJa, number) {
     // 番号のみ（"8446", "rfc 84"）のときは番号の前方一致
-    const num = query.match(/^(?:rfc\s*)?(\d+)$/);
-    if (num) {
-      return item => item.rfcNumber.startsWith(num[1]);
+    if (number) {
+      return item => item.rfcNumber.startsWith(number);
     }
     // 1文字の英数字では絞り込まない（候補が多すぎるため）
     if (query.length <= 1 && !needsJa) {
