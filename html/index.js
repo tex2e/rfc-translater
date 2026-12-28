@@ -2458,6 +2458,7 @@ class RfcListUi {
     this.itemsByNumber = new Map(this.items.map(item => [item.number, item]));
     // 生成時に表示した先頭ページの要素を、初回の表示にそのまま使う。
     this.renderedIds = Array.from(this.domList.children, row => row.id).join(' ');
+    this.renderedQuery = '';
     this.domSearch.addEventListener('input', () => {
       if (!this.updatePending) {
         this.updatePending = true;
@@ -2481,8 +2482,41 @@ class RfcListUi {
       evt.preventDefault();
       this._openFirst();
     });
-    window.addEventListener('pageshow', () => this._update());
-    this._update();
+    window.addEventListener('pageshow', () => this._restoreSearch());
+    this._restoreSearch();
+  }
+
+  _restoreSearch() {
+    const params = new URLSearchParams(location.search);
+    this.domSearch.value = params.get('q') || '';
+    if (this.domStatus) {
+      this.domStatus.value = params.get('status') || '';
+      if (this.domStatus.selectedIndex < 0) this.domStatus.value = '';
+    }
+    if (this.domHideObsoleted) {
+      this.domHideObsoleted.checked = params.get('obsolete') !== '1';
+    }
+    const page = params.get('page');
+    this._update(/^\d+$/.test(page) ? Number(page) : 1);
+  }
+
+  _saveSearch() {
+    const url = new URL(location.href);
+    const params = url.searchParams;
+    const values = {
+      q: this.domSearch.value.trim(),
+      status: this.domStatus?.value,
+      obsolete: this.domHideObsoleted?.checked === false ? '1' : '',
+      page: this.page ? String(this.page + 1) : '',
+    };
+    for (const [key, value] of Object.entries(values)) {
+      if (value) params.set(key, value);
+      else params.delete(key);
+    }
+    // 入力のたびに履歴を増やさず、本文から戻るときの検索状態を残す。
+    if (url.href !== location.href) {
+      history.replaceState(history.state, '', url);
+    }
   }
 
   _normalize(text) {
@@ -2502,18 +2536,20 @@ class RfcListUi {
     }
   }
 
-  _update() {
-    const query = this._normalize(this.domSearch.value).trim();
+  _update(requestedPage = 1) {
+    const input = this.domSearch.value.trim();
+    const query = this._normalize(input);
     const status = this.domStatus?.value || '';
     const hideObsoleted = this.domHideObsoleted?.checked;
-    const searchKey = JSON.stringify([query, status, hideObsoleted]);
+    const searchKey = JSON.stringify([input, status, hideObsoleted]);
     if (this.searchKey === searchKey) {
       return;
     }
     this.searchKey = searchKey;
-    this.page = 0;
 
     const number = this._requestedRfcNumber(query);
+    this.query = query;
+    this.numberPrefix = number;
     const matcher = this._makeMatcher(query, number);
     this.results = this.items.filter(item =>
       (!status || item.status === status)
@@ -2528,23 +2564,30 @@ class RfcListUi {
         this.results.unshift(exact);
       }
     }
+    const lastPage = Math.max(1, Math.ceil(this.results.length / this.pageSize));
+    this.page = Math.min(lastPage, Math.max(1, requestedPage)) - 1;
     this._render();
   }
 
+  _stripPunctuation(word) {
+    return word.replace(/[-()/:,]/g, '');
+  }
+
   _makeMatcher(query, number) {
+    this.searchWords = [];
     if (number) {
       return item => item.number.startsWith(number);
     }
     if (query.length <= 1 && !/[^\x00-\x7f]/.test(query)) {
       return () => true;
     }
-    const stripPunctuation = word => word.replace(/[-()/:,]/g, '');
-    const words = query.split(/\s+/).map(word => [word, stripPunctuation(word)]);
+    const words = query.split(/\s+/).map(word => [word, this._stripPunctuation(word)]);
+    this.searchWords = words;
     return item => {
       // 一覧表示や番号検索では、英語タイトルの単語分割は不要。
       item.keywords ??= this._normalize(item.titleEn).split(/\s+/)
         .filter(word => word && word !== 'rfc' && word !== '-')
-        .map(stripPunctuation);
+        .map(word => this._stripPunctuation(word));
       return words.every(([word, keyword]) =>
         (keyword && item.keywords.some(candidate => candidate.startsWith(keyword)))
         || (item.normalizedJa ??= this._normalize(item.titleJa)).includes(word));
@@ -2561,13 +2604,14 @@ class RfcListUi {
     const start = this.page * this.pageSize;
     const pageItems = this.results.slice(start, start + this.pageSize);
     const ids = pageItems.map(item => 'RFC' + item.number).join(' ');
-    if (ids !== this.renderedIds) {
+    if (ids !== this.renderedIds || this.query !== this.renderedQuery) {
       const rows = document.createDocumentFragment();
       for (const item of pageItems) {
         this._appendRow(rows, item);
       }
       this.domList.replaceChildren(rows);
       this.renderedIds = ids;
+      this.renderedQuery = this.query;
     }
 
     const count = this.results.length;
@@ -2584,6 +2628,52 @@ class RfcListUi {
       pager.next.disabled = this.page + 1 >= pages;
       pager.count.textContent = pages ? `${this.page + 1} / ${pages}ページ` : '';
     }
+    this._saveSearch();
+  }
+
+  // 表示するページだけ、検索と同じ条件で原文中の一致範囲を求める。
+  _matchRanges(title, lang) {
+    const text = this._normalize(title);
+    if (this.numberPrefix) {
+      const prefix = lang === 'en' && text.match(/^rfc\s*/);
+      if (!prefix) return [];
+      const start = prefix[0].length;
+      return [[start, start + this.numberPrefix.length]];
+    }
+    if (!this.searchWords.length) return [];
+    const ranges = [];
+    if (lang === 'ja') {
+      for (const [word] of this.searchWords) {
+        for (let i = text.indexOf(word); i !== -1; i = text.indexOf(word, i + 1)) {
+          ranges.push([i, i + word.length]);
+        }
+      }
+    } else {
+      for (const token of text.matchAll(/\S+/g)) {
+        if (token[0] === 'rfc') continue;
+        const candidate = this._stripPunctuation(token[0]);
+        for (const [, keyword] of this.searchWords) {
+          if (!keyword || !candidate.startsWith(keyword)) continue;
+          // HTTP/2 などの区切り記号を含め、前後の括弧は除く。
+          const positions = Array.from(token[0].matchAll(/[^-()/:,]/g), m => m.index);
+          ranges.push([token.index + positions[0], token.index + positions[keyword.length - 1] + 1]);
+        }
+      }
+    }
+    return ranges.sort((a, b) => a[0] - b[0]);
+  }
+
+  _appendTitle(span, title) {
+    let offset = 0;
+    for (const [start, end] of this._matchRanges(title, span.lang)) {
+      if (end <= offset) continue;
+      if (start > offset) span.append(title.slice(offset, start));
+      const mark = document.createElement('mark');
+      mark.textContent = title.slice(Math.max(start, offset), end);
+      span.append(mark);
+      offset = end;
+    }
+    span.append(title.slice(offset));
   }
 
   _appendRow(rows, item) {
@@ -2601,7 +2691,7 @@ class RfcListUi {
         const span = document.createElement('span');
         span.className = 'rfc-title-' + lang;
         span.lang = lang;
-        span.textContent = title;
+        this._appendTitle(span, title);
         titles.appendChild(span);
       }
     }
