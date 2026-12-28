@@ -75,6 +75,15 @@ class TestRfc2119AnnotationCount(unittest.TestCase):
             findings = lint_file(str(path), {'E002', 'W003', 'E014', 'E015', 'W011', 'W012', 'W017'})
             self.assertEqual([(f.code, f.index) for f in findings], [('W003', 3), ('W011', 3)])
 
+    def test_reference_label_and_month_are_not_keywords(self):
+        label = '[MUST] Bradner, S., "Key words for use in RFCs", BCP 14, RFC 2119, March 1997.'
+        self.assertEqual(count_rfc2119_keywords(normative_source(label, 'rfc5273')), {})
+        month = '[SHA2-2] NIST, "Descriptions of SHA-256", 2001 MAY, <http://csrc.nist.gov/>.'
+        self.assertEqual(count_rfc2119_keywords(normative_source(month, 'rfc4868')), {})
+        # 本文の指示は除外しない
+        for en in ('[MUST] The client sends X.', 'Servers compliant with RFC 2001 MAY send X.'):
+            self.assertEqual(sum(count_rfc2119_keywords(normative_source(en, 'rfc1234')).values()), 1)
+
     def test_literal_may_not_annotation_is_not_a_missing_may(self):
         en = 'A packet MAY NOT contain X. It MUST NOT split Y. It MAY contain Z.'
         ja = 'Xを含めることはできません (MAY NOT)。Yを分割してはなりません (MUST NOT)。Zを含めてもよいです (MAY)。'

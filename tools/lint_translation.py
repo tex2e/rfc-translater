@@ -1567,6 +1567,13 @@ LDAP_OBJECT_CLASS_RE = re.compile(
     r"(?:MUST|MAY)\s+(?:[^()\s]+|\([^()]*\))))*\s*\)"
 )
 
+# 参考文献の引用ラベル ("[MUST] Bradner, S., ...")。文献の名前であり指示ではない。
+# 本文の "[MUST] The client ..." を除外しないよう、著者名が続くものに限る。
+REFERENCE_KEYWORD_LABEL_RE = re.compile(
+    r"^\s*\[(?:MUST|SHALL|SHOULD|REQUIRED|RECOMMENDED|OPTIONAL|MAY)\](?=\s+[A-Z][\w'-]+,\s+[A-Z]\.)")
+# 大文字で書かれた日付の5月 ("2001 MAY," / "MAY 2001")
+MONTH_MAY_RE = re.compile(r"\b(?:19|20)\d\d MAY\b(?=\s*[,.])|\bMAY (?:19|20)\d\d\b")
+
 
 def normative_source(en, rfc):
     """文書内で規範語と明確に区別された構文・言及を検査用にマスクする。"""
@@ -1579,7 +1586,8 @@ def normative_source(en, rfc):
         en = LDAP_OBJECT_CLASS_RE.sub(" ", en)
     for phrase in NON_NORMATIVE_PHRASES.get(rfc, ()):
         en = en.replace(phrase, " ")
-    return en
+    en = REFERENCE_KEYWORD_LABEL_RE.sub(" ", en)
+    return MONTH_MAY_RE.sub(" ", en)
 
 
 def lint_file(path, enabled):
