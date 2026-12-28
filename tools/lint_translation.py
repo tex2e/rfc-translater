@@ -58,6 +58,7 @@ CHECKS = {
     "W020": "全角文字による表記破壊 (urn:ietf:… や IPv6アドレス、メールアドレスのコロン等が全角になっている、または全角英数字がある)",
     "W021": "文脈誤訳語 (state=州、subject=被験者、challenge=挑戦 など、Google 翻訳由来の誤訳語を使っている)",
     "W022": "raw段落に英文の説明が含まれている (擬似コードの手順・コード中の英文コメントなどは raw にせず mono にして、英文の部分だけを訳す)",
+    "W023": "参考文献の未訳 (参考文献の項目に英語の日付や Work in Progress が残っている、または raw のままになっている)",
 }
 
 # RFC2119キーワード -> 規範強度クラス
@@ -1366,6 +1367,32 @@ def check_raw_prose(en):
     return n if n >= 2 and n * 2 >= len(lines) else 0
 
 
+# W023: 参考文献の項目に残った英語の日付と "Work in Progress"。
+# 表題は固有名だけのこともあり未訳かを決定的に判定できないため、必ず日本語にする部分だけを見る。
+REF_ENTRY_LABEL_RE = re.compile(r"\s*\[[^\[\]\n]{1,80}\]\s")
+REF_ENGLISH_DATE_RE = re.compile(
+    r"\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|"
+    r"Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b\.?,?\s+(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?(?:19|20)\d\d\b", re.I)
+REF_WORK_IN_PROGRESS_RE = re.compile(r"\bworks?\s+in\s+progress\b", re.I)
+# URL と表題の中の日付や語句は対象外 (表題は原文のまま残すことがある)
+REF_IGNORED_RE = re.compile(r"<[^>]*>|https?://\S+|「[^」]*」|\"[^\"]*\"|“[^”]*”")
+
+
+def check_untranslated_reference(en, ja, is_raw=False):
+    """W023: 参考文献の項目 ("[ラベル] ...") が英語のまま残っていれば、その内容を返す。"""
+    if not REF_ENTRY_LABEL_RE.match(en):
+        return None
+    # raw や訳文が空の項目は原文がそのまま表示される
+    shown = REF_IGNORED_RE.sub(" ", en if is_raw or not ja.strip() else ja)
+    m = REF_ENGLISH_DATE_RE.search(shown) or REF_WORK_IN_PROGRESS_RE.search(shown)
+    if not m:
+        return None
+    rest = " ".join(m.group(0).split())
+    if is_raw:
+        return f"参考文献の項目が raw のまま (mono にして表題と日付を訳す): '{rest}'"
+    return f"参考文献の項目に英語が残っている (表題も未訳でないか確認する): '{rest}'"
+
+
 # ------------------------------------------------------------------------------
 # ファイル単位の検査
 # ------------------------------------------------------------------------------
@@ -1634,6 +1661,12 @@ def lint_file(path, enabled):
 
         if "E008" in enabled and "text" not in c:
             findings.append(Finding("E008", path, rfc, i, "text フィールドがない"))
+
+        # --- 参考文献の未訳 ---
+        if "W023" in enabled and in_ref_section and not is_title:
+            detail = check_untranslated_reference(en, ja, is_raw)
+            if detail:
+                findings.append(Finding("W023", path, rfc, i, detail, en, ja))
 
         # --- raw段落 ---
         if is_raw:
