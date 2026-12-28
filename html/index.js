@@ -2445,10 +2445,13 @@ class RfcListUi {
     this.domHideObsoleted = document.querySelector('#filterHideObsoleted');
     this.domCount = document.querySelector('#searchCount');
     this.domEmpty = document.querySelector('#searchEmpty');
-    this.domPagination = document.querySelector('#rfcPagination');
-    this.domPrev = document.querySelector('#rfcPrevPage');
-    this.domNext = document.querySelector('#rfcNextPage');
-    this.domPageCount = document.querySelector('#rfcPageCount');
+    this.pagers = Array.from(document.querySelectorAll('.rfc-pagination'), nav => {
+      const prev = nav.querySelector('[data-step="-1"]');
+      const next = nav.querySelector('[data-step="1"]');
+      prev.addEventListener('click', () => this._changePage(-1));
+      next.addEventListener('click', () => this._changePage(1));
+      return { nav, prev, next, count: nav.querySelector('.rfc-page-count') };
+    });
     this.pageSize = Number(this.domList.dataset.pageSize);
     this.items = JSON.parse(data.textContent).map(([number, href, titleEn, titleJa, status, successors]) =>
       ({ number, href, titleEn, titleJa, status, successors }));
@@ -2466,8 +2469,6 @@ class RfcListUi {
     });
     this.domStatus?.addEventListener('change', () => this._update());
     this.domHideObsoleted?.addEventListener('change', () => this._update());
-    this.domPrev.addEventListener('click', () => this._changePage(-1));
-    this.domNext.addEventListener('click', () => this._changePage(1));
 
     // IMEの変換を確定するEnterでは開かない。
     this.domSearch.addEventListener('keydown', evt => {
@@ -2577,10 +2578,12 @@ class RfcListUi {
         ? `全${total}件` : `${count.toLocaleString()}件 / 全${total}件`;
     }
     const pages = Math.ceil(count / this.pageSize);
-    this.domPagination.hidden = pages <= 1;
-    this.domPrev.disabled = this.page === 0;
-    this.domNext.disabled = this.page + 1 >= pages;
-    this.domPageCount.textContent = `${this.page + 1} / ${pages}ページ`;
+    for (const pager of this.pagers) {
+      pager.nav.hidden = pages <= 1;
+      pager.prev.disabled = this.page === 0;
+      pager.next.disabled = this.page + 1 >= pages;
+      pager.count.textContent = pages ? `${this.page + 1} / ${pages}ページ` : '';
+    }
   }
 
   _appendRow(rows, item) {

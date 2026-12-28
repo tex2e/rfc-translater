@@ -2,8 +2,9 @@
 # トップページを作成するためのプログラム
 # ------------------------------------------------------------------------------
 
+import hashlib
 import os
-from pprint import pprint
+from pathlib import Path
 from mako.lookup import TemplateLookup
 from ...domain.services.rfcfile import RfcFile
 from ...infrastructure.repository.rfchtmlrepository import IRfcHtmlRepository
@@ -44,7 +45,13 @@ def make_index(index_html_repo: IIndexHtmlRepository,
 
     mylookup = TemplateLookup(directories=["./"], input_encoding='utf-8', output_encoding='utf-8')
     mytemplate = mylookup.get_template(RfcFile.TEMPLATE_HTML_INDEX)
+    # 一覧の構造を変えたときに古い検索処理やスタイルが使われるのを防ぐ。
+    assets = Path(RfcFile.OUTPUT_HTML_INDEX_FILE).parent
+    version = hashlib.sha256()
+    for filename in ('index.js', 'master.css'):
+        version.update((assets / filename).read_bytes())
     output = mytemplate.render_unicode(ctx={'files': files}, is_draft=False,
+                                       asset_version=version.hexdigest()[:12],
                                        statuses=statuses, titles_ja=titles_ja,
                                        status_codes=RFC_STATUS_CODES)
 
