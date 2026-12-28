@@ -2459,8 +2459,8 @@ class RfcListUi {
       return { nav, first, prev, input, next, last, count: nav.querySelector('.rfc-page-count') };
     });
     this.pageSize = Number(this.domList.dataset.pageSize);
-    this.items = JSON.parse(data.textContent).map(([number, href, titleEn, titleJa, status, successors]) =>
-      ({ number, href, titleEn, titleJa, status, successors }));
+    this.items = JSON.parse(data.textContent).map(([number, href, titleEn, titleJa, status, successors, date]) =>
+      ({ number, href, titleEn, titleJa, status, successors, date }));
     this.itemsByNumber = new Map(this.items.map(item => [item.number, item]));
     // 生成時に表示した先頭ページの要素を、初回の表示にそのまま使う。
     this.renderedIds = Array.from(this.domList.children, row => row.id).join(' ');
@@ -2701,6 +2701,15 @@ class RfcListUi {
       }
     }
     link.appendChild(titles);
+    const published = formatRfcDate(item.date);
+    if (published) {
+      const time = document.createElement('time');
+      time.className = 'rfc-published';
+      time.dateTime = item.date;
+      time.title = '発行年月';
+      time.textContent = published;
+      link.appendChild(time);
+    }
     rows.appendChild(link);
     if (!item.successors.length) {
       return;
