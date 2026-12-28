@@ -610,7 +610,8 @@ def is_valid_reference_entry(en_authors, en_rest, ja_authors, ja_rest=""):
         return False
 
     # 4. 著者名の中に文末ピリオド (イニシャルや略語以外) がある場合は通常の英文
-    clean = re.sub(r"\b(?:[A-Z]|Ed|Eds|Jr|Sr|St|approx)\.", "", en_authors)
+    # イニシャルは JP. や JL. のように複数文字のこともある
+    clean = re.sub(r"\b(?:[A-Z]{1,3}|[A-Z][a-z]|Eds|al|kc|Inc|Corp|Ltd|approx)\.", "", en_authors)
     if "." in clean:
         return False
 
@@ -664,6 +665,11 @@ def check_reference_author_format(en, ja, in_reference_section=True):
     ja_rest = jm.group(3).strip()
 
     if not is_valid_reference_entry(en_authors, en_rest, ja_authors, ja_rest):
+        return None
+
+    # 表題より前に日付がある項目では、日付だけは日本語にする規約なので比較から除く (W023)
+    if (ja_tag == en_tag and REF_ENGLISH_DATE_RE.search(en_authors) and
+            REF_ENGLISH_DATE_RE.sub("", en_authors) == REF_JAPANESE_DATE_RE.sub("", ja_authors)):
         return None
 
     if ("、" in ja_authors or "。" in ja_authors or
@@ -1372,7 +1378,8 @@ def check_raw_prose(en):
 REF_ENTRY_LABEL_RE = re.compile(r"\s*\[[^\[\]\n]{1,80}\]\s")
 REF_ENGLISH_DATE_RE = re.compile(
     r"\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|"
-    r"Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b\.?,?\s+(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?(?:19|20)\d\d\b", re.I)
+    r"Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b[.。]?[,、]?\s*(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?(?:19|20)\d\d\b", re.I)
+REF_JAPANESE_DATE_RE = re.compile(r"(?:19|20)\d\d年\d{1,2}月(?:\d{1,2}日)?")
 REF_WORK_IN_PROGRESS_RE = re.compile(r"\bworks?\s+in\s+progress\b", re.I)
 # URL と表題の中の日付や語句は対象外 (表題は原文のまま残すことがある)
 REF_IGNORED_RE = re.compile(r"<[^>]*>|https?://\S+|「[^」]*」|\"[^\"]*\"|“[^”]*”")
