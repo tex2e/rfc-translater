@@ -5,7 +5,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, "tools")
-from lint_translation import check_untranslated_reference, lint_file  # noqa: E402
+from lint_translation import (  # noqa: E402
+    check_reference_author_format,
+    check_untranslated_reference,
+    lint_file,
+)
 
 EN = '[RFC2119]  Bradner, S., "Key words for use in RFCs",\n           BCP 14, RFC 2119, March 1997.'
 JA = '[RFC2119]  Bradner, S., 「RFC で使用するキーワード」,\n           BCP 14, RFC 2119, 1997年3月.'
@@ -19,6 +23,7 @@ class UntranslatedReferenceTests(unittest.TestCase):
             (EN, '', False),      # 訳文が空
             (EN, '', True),       # raw のまま
             (EN, JA.replace('1997年3月', 'March 1997'), False),
+            (EN, JA.replace('1997年3月', 'Mar。 1997'), False),
             (wip, '[X] Doe, J., 「プロトコル」, Work in\n    Progress, draft-doe-x-01, 2020年5月3日.', False),
         ):
             self.assertIsNotNone(check_untranslated_reference(en, ja, raw), (ja, raw))
@@ -32,6 +37,27 @@ class UntranslatedReferenceTests(unittest.TestCase):
             ('The document was published in March 1997.',) * 2,
         ):
             self.assertIsNone(check_untranslated_reference(en, ja), ja)
+
+    def test_translated_date_before_title_is_not_an_author_error(self):
+        en = '[9] Mills, D.L., Technical Report 06-6-1, NDSS, June 2006, "Reference Guide", 2006.'
+        ja = '[9] Mills, D.L., Technical Report 06-6-1, NDSS, 2006年6月, 「リファレンスガイド」, 2006.'
+        self.assertIsNone(check_reference_author_format(en, ja))
+        self.assertIsNotNone(check_reference_author_format(en, ja.replace('Mills', 'ミルズ')))
+
+    def test_broken_authors_with_long_initials_are_detected(self):
+        cases = [
+            ('Vasseur, JP., Ed.', 'Vasseur、JP。、Ed。'),
+            ('Le Roux, JL. and A. Farrel', 'ルルー、JL。およびA.ファレル'),
+            ('D. Crocker et al.', 'D. Crocker et al。'),
+            ('Apple Inc.', 'Apple Inc。'),
+        ]
+        for authors, broken in cases:
+            with self.subTest(authors=authors):
+                en = f'[X] {authors}, "Title", RFC 5440, March 2009.'
+                self.assertIsNone(check_reference_author_format(
+                    en, f'[X] {authors}, 「題名」, RFC 5440, 2009年3月.'))
+                self.assertIsNotNone(check_reference_author_format(
+                    en, f'[X] {broken}、「題名」、RFC 5440、2009年3月。'))
 
     def test_only_reference_sections_are_checked(self):
         def p(text, **kw):
