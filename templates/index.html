@@ -1,5 +1,8 @@
 <%!
 from html import unescape
+import json
+
+PAGE_SIZE = 50
 %>\
 <!DOCTYPE html>
 <html lang="ja">
@@ -90,34 +93,30 @@ from html import unescape
 
     <div style="height: 1ex;"></div> <!-- spacing -->
 
-    <div id="RFCs" class="list-group list-group-flush">
 <%
-      local_rfcs = {file.get_id() for file in ctx['files']}
+      records = []
+      for htmlfile in ctx['files']:
+          number = htmlfile.get_id()
+          status = statuses.get(number, {}) if not is_draft else {}
+          code = status_codes.get(status.get('st'), '')
+          title_ja = titles_ja.get(number, '').removeprefix('RFC %s - ' % number)
+          records.append((number, htmlfile.get_filepath(), unescape(htmlfile.get_title()),
+                          title_ja, code, status.get('obs_by') or []))
+      first_page = [record for record in records if not record[-1]][:PAGE_SIZE]
+      # script 要素の終了タグとして解釈されないようにする。
+      records_json = ',\n'.join(json.dumps(record, ensure_ascii=False, separators=(',', ':'))
+                                for record in records).replace('<', '\\u003c')
 %>\
-      % for htmlfile in ctx['files']:
-<%
-        status = statuses.get(htmlfile.get_id(), {}) if not is_draft else {}
-        code = status_codes.get(status.get('st'), '') if not is_draft else ''
-        successors = status.get('obs_by') or []
-        title_ja = titles_ja.get(htmlfile.get_id(), '')
-        title_ja = title_ja.removeprefix('RFC %s - ' % htmlfile.get_id())
-%>\
-      <a href="${htmlfile.get_filepath() | h}" id="RFC${htmlfile.get_id()}" class="list-group-item list-group-item-action${' obs' if successors else ''}"${' data-st="%s"' % code if code else ''}>
+    <div id="RFCs" class="list-group list-group-flush" data-page-size="${PAGE_SIZE}">
+      % for number, href, title_en, title_ja, code, _ in first_page:
+      <a href="${href | h}" id="RFC${number | h}" class="list-group-item list-group-item-action"${' data-st="%s"' % code if code else ''}>
         <span class="rfc-list-titles">
-          <span class="rfc-title-en" lang="en">${unescape(htmlfile.get_title()) | h}</span>
+          <span class="rfc-title-en" lang="en">${title_en | h}</span>
           % if title_ja:
           <span class="rfc-title-ja" lang="ja">${title_ja | h}</span>
           % endif
         </span>
       </a>
-      % if successors:
-      <div class="rfc-successors" hidden>
-        <span class="mr-2">後継RFC</span>
-        % for successor in successors:
-        <a class="d-inline-block mr-2" href="${('rfc%s.html' if str(successor) in local_rfcs else 'https://datatracker.ietf.org/doc/html/rfc%s') % successor | h}">RFC ${successor | h}</a>
-        % endfor
-      </div>
-      % endif
       % endfor
     </div>
     <p id="searchEmpty" class="text-muted" hidden>該当するRFCはありません。検索語や絞り込み条件を変更してください。
@@ -125,6 +124,15 @@ from html import unescape
       廃止されたRFCは、番号を指定するか「廃止されたRFCを隠す」をOFFにすると表示できます。
       % endif
     </p>
+    <nav id="rfcPagination" class="mt-3 mb-3" aria-label="RFC一覧のページ" hidden>
+      <button type="button" class="btn btn-outline-secondary btn-sm" id="rfcPrevPage" aria-controls="RFCs">前へ</button>
+      <span id="rfcPageCount" class="mx-2 text-muted"></span>
+      <button type="button" class="btn btn-outline-secondary btn-sm" id="rfcNextPage" aria-controls="RFCs">次へ</button>
+    </nav>
+    <noscript><p class="text-muted">検索と次のページの表示にはJavaScriptが必要です。</p></noscript>
+    <script id="rfcSearchData" type="application/json">[
+${records_json | n}
+    ]</script>
   </div>
 </body>
 </html>

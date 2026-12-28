@@ -2434,82 +2434,56 @@ document.addEventListener('DOMContentLoaded', function () {
 
 
 class RfcListUi {
-  // リストの要素を特定するクエリセレクタ
-  static QUERYSELECTOR_RFCLIST_ITEM = "#RFCs.list-group .list-group-item"
-  // リストの要素を非表示にするときのCSSクラス
-  static CSSCLASS_HIDE = "hidden";
-  // 廃止されたRFCを示すCSSクラス
-  static CSSCLASS_OBSOLETED = "obs";
-  // 日本語タイトル一覧（日本語で検索されたときだけ取得する）
-  static FETCH_TITLE_FILENAME = "data-rfc-title.json";
-
-  constructor() {
-    // RFC番号 → {el, keywords(英語タイトルの単語), titleJa(日本語タイトル)}
-    this.items = [];
-    this.titlesJa = null;
-    this.loadingTitlesJa = null;
-  }
-
-  // 初期設定
   setup() {
+    const data = document.querySelector('#rfcSearchData');
     this.domSearch = document.querySelector('#searchRfc');
-    if (!this.domSearch) {
+    if (!data || !this.domSearch) {
       return;
     }
+    this.domList = document.querySelector('#RFCs');
     this.domStatus = document.querySelector('#filterStatus');
     this.domHideObsoleted = document.querySelector('#filterHideObsoleted');
     this.domCount = document.querySelector('#searchCount');
     this.domEmpty = document.querySelector('#searchEmpty');
-    this._createIndex();
-
-    this.domSearch.addEventListener('input', () => this._update());
-    if (this.domStatus) {
-      this.domStatus.addEventListener('change', () => this._update());
-    }
-    if (this.domHideObsoleted) {
-      this.domHideObsoleted.addEventListener('change', () => this._update());
-    }
-    // Enterで先頭の検索結果（番号が完全一致するRFCがあればそれ）を開く。
-    // フォームの暗黙の送信はブラウザやIMEによって発生しないことがあるため、Enterを直接扱う。
-    // IMEの変換を確定するEnterでは開かない
-    this.domSearch.addEventListener('keydown', (evt) => {
-      if (evt.key !== 'Enter' || evt.isComposing || evt.keyCode === 229) {
-        return;
+    this.domPagination = document.querySelector('#rfcPagination');
+    this.domPrev = document.querySelector('#rfcPrevPage');
+    this.domNext = document.querySelector('#rfcNextPage');
+    this.domPageCount = document.querySelector('#rfcPageCount');
+    this.pageSize = Number(this.domList.dataset.pageSize);
+    this.items = JSON.parse(data.textContent).map(([number, href, titleEn, titleJa, status, successors]) =>
+      ({ number, href, titleEn, titleJa, status, successors }));
+    this.itemsByNumber = new Map(this.items.map(item => [item.number, item]));
+    // 生成時に表示した先頭ページの要素を、初回の表示にそのまま使う。
+    this.renderedIds = Array.from(this.domList.children, row => row.id).join(' ');
+    this.domSearch.addEventListener('input', () => {
+      if (!this.updatePending) {
+        this.updatePending = true;
+        requestAnimationFrame(() => {
+          this.updatePending = false;
+          this._update();
+        });
       }
+    });
+    this.domStatus?.addEventListener('change', () => this._update());
+    this.domHideObsoleted?.addEventListener('change', () => this._update());
+    this.domPrev.addEventListener('click', () => this._changePage(-1));
+    this.domNext.addEventListener('click', () => this._changePage(1));
+
+    // IMEの変換を確定するEnterでは開かない。
+    this.domSearch.addEventListener('keydown', evt => {
+      if (evt.key === 'Enter' && !evt.isComposing && evt.keyCode !== 229) {
+        evt.preventDefault();
+        this._openFirst();
+      }
+    });
+    document.querySelector('#searchForm').addEventListener('submit', evt => {
       evt.preventDefault();
       this._openFirst();
     });
-    document.querySelector('#searchForm').addEventListener('submit', (evt) => {
-      evt.preventDefault();
-      this._openFirst();
-    });
-    // ブラウザの「戻る」で入力が復元されたときにも結果を反映する
-    this._update().then(() => document.querySelector('#RFCs').classList.add('rfc-list-ready'));
+    window.addEventListener('pageshow', () => this._update());
+    this._update();
   }
 
-  // 検索用インデックスの作成
-  _createIndex() {
-    document.querySelectorAll(RfcListUi.QUERYSELECTOR_RFCLIST_ITEM).forEach(el => {
-      const rfcNumber = el.id.replace(/^RFC/, "");
-      const titleEn = el.querySelector('.rfc-title-en');
-      const titleJa = el.querySelector('.rfc-title-ja');
-      const keywords = this._normalize(titleEn ? titleEn.textContent : el.innerText).split(/\s+/)
-        .filter(x => !x.match(/^(?:rfc|-)?$/))
-        .map(x => x.replace(/[-()/:,]/g, ''));
-      const next = el.nextElementSibling;
-      const successors = next && next.classList.contains('rfc-successors') ? next : null;
-      this.items.push({ el, rfcNumber, keywords, successors,
-        titleJa: titleJa ? this._normalize(titleJa.textContent) : null });
-    });
-    // 生成済みの一覧では、表示中の日本語タイトルをそのまま検索に使う。
-    // 旧形式のHTMLは従来どおりJSONを取得する。
-    if (document.querySelector('#RFCs .rfc-list-titles')) {
-      this.titlesJa = Object.fromEntries(this.items.map(item => [item.rfcNumber, item.titleJa || '']));
-    }
-    this.visibleItems = this.items;
-  }
-
-  // 全角英数字を半角にし、大文字小文字を区別しないようにする
   _normalize(text) {
     return text.normalize('NFKC').toLowerCase();
   }
@@ -2519,94 +2493,135 @@ class RfcListUi {
     return match ? match[1].replace(/^0+(?=\d)/, '') : null;
   }
 
-  // 現在の入力で検索し直してから、先頭の検索結果を開く
-  // （日本語タイトルの取得中に押されたときも、取得後の結果で開く）
-  async _openFirst() {
-    await this._update();
-    const number = this._requestedRfcNumber(this._normalize(this.domSearch.value).trim());
-    const target = this.visibleItems.find(item => item.rfcNumber === number) || this.visibleItems[0];
+  _openFirst() {
+    this._update();
+    const target = this.results[0];
     if (target) {
-      window.location.href = target.el.getAttribute('href');
+      window.location.href = target.href;
     }
   }
 
-  // 検索語と絞り込み条件から表示するRFCを決める（検索の完了を待てるようにPromiseを返す）
   _update() {
     const query = this._normalize(this.domSearch.value).trim();
-    const status = this.domStatus ? this.domStatus.value : '';
-    const hideObsoleted = this.domHideObsoleted ? this.domHideObsoleted.checked : false;
-
-    // 日本語を含むときは日本語タイトルを取得してから検索する
-    const needsJa = /[^\x00-\x7f]/.test(query);
-    if (needsJa && !this.titlesJa) {
-      return this._loadTitlesJa().then(() => this._update());
+    const status = this.domStatus?.value || '';
+    const hideObsoleted = this.domHideObsoleted?.checked;
+    const searchKey = JSON.stringify([query, status, hideObsoleted]);
+    if (this.searchKey === searchKey) {
+      return;
     }
+    this.searchKey = searchKey;
+    this.page = 0;
 
     const number = this._requestedRfcNumber(query);
-    const matcher = this._makeMatcher(query, needsJa, number);
-    const visible = [];
-    for (const item of this.items) {
-      const show = matcher(item)
-        && (!status || item.el.dataset.st === status)
-        && (item.rfcNumber === number || !hideObsoleted
-          || !item.el.classList.contains(RfcListUi.CSSCLASS_OBSOLETED));
-      item.el.classList.toggle(RfcListUi.CSSCLASS_HIDE, !show);
-      if (item.successors) {
-        item.successors.hidden = !show;
+    const matcher = this._makeMatcher(query, number);
+    this.results = this.items.filter(item =>
+      (!status || item.status === status)
+      && (!hideObsoleted || !item.successors.length || item.number === number)
+      && matcher(item));
+
+    // 番号の前方一致が複数ある場合も、完全一致を先頭にする。
+    if (number) {
+      const exactIndex = this.results.findIndex(item => item.number === number);
+      if (exactIndex > 0) {
+        const [exact] = this.results.splice(exactIndex, 1);
+        this.results.unshift(exact);
       }
-      if (show) {
-        visible.push(item);
-      }
     }
-    this.visibleItems = visible;
-    if (this.domEmpty) {
-      this.domEmpty.hidden = visible.length !== 0;
-    }
-    if (this.domCount) {
-      this.domCount.textContent = visible.length === this.items.length
-        ? `全${this.items.length.toLocaleString()}件`
-        : `${visible.length.toLocaleString()}件 / 全${this.items.length.toLocaleString()}件`;
-    }
-    return Promise.resolve();
+    this._render();
   }
 
-  _makeMatcher(query, needsJa, number) {
-    // 番号のみ（"8446", "rfc 84"）のときは番号の前方一致
+  _makeMatcher(query, number) {
     if (number) {
-      return item => item.rfcNumber.startsWith(number);
+      return item => item.number.startsWith(number);
     }
-    // 1文字の英数字では絞り込まない（候補が多すぎるため）
-    if (query.length <= 1 && !needsJa) {
+    if (query.length <= 1 && !/[^\x00-\x7f]/.test(query)) {
       return () => true;
     }
-    const words = query.split(/\s+/).filter(x => x.length > 0);
-    return item => words.every(word => {
-      // 英語タイトルは単語の前方一致、日本語タイトルは部分一致
-      const w = word.replace(/[-()/:,]/g, '');
-      if (w && item.keywords.some(keyword => keyword.startsWith(w))) {
-        return true;
-      }
-      const titleJa = this.titlesJa ? this.titlesJa[item.rfcNumber] : null;
-      return !!titleJa && titleJa.includes(word);
-    });
+    const stripPunctuation = word => word.replace(/[-()/:,]/g, '');
+    const words = query.split(/\s+/).map(word => [word, stripPunctuation(word)]);
+    return item => {
+      // 一覧表示や番号検索では、英語タイトルの単語分割は不要。
+      item.keywords ??= this._normalize(item.titleEn).split(/\s+/)
+        .filter(word => word && word !== 'rfc' && word !== '-')
+        .map(stripPunctuation);
+      return words.every(([word, keyword]) =>
+        (keyword && item.keywords.some(candidate => candidate.startsWith(keyword)))
+        || (item.normalizedJa ??= this._normalize(item.titleJa)).includes(word));
+    };
   }
 
-  _loadTitlesJa() {
-    if (!this.loadingTitlesJa) {
-      this.loadingTitlesJa = fetch(RfcListUi.FETCH_TITLE_FILENAME)
-        .then(res => res.json())
-        .then(data => {
-          const titles = {};
-          for (const [rfcNumber, title] of Object.entries(data)) {
-            titles[rfcNumber] = this._normalize(title);
-          }
-          this.titlesJa = titles;
-        })
-        .catch(err => {
-          console.warn('data-rfc-title:', err);
-          this.titlesJa = {};
-        });
+  _changePage(offset) {
+    this.page += offset;
+    this._render();
+    this.domList.firstElementChild?.focus();
+  }
+
+  _render() {
+    const start = this.page * this.pageSize;
+    const pageItems = this.results.slice(start, start + this.pageSize);
+    const ids = pageItems.map(item => 'RFC' + item.number).join(' ');
+    if (ids !== this.renderedIds) {
+      const rows = document.createDocumentFragment();
+      for (const item of pageItems) {
+        this._appendRow(rows, item);
+      }
+      this.domList.replaceChildren(rows);
+      this.renderedIds = ids;
     }
-    return this.loadingTitlesJa;
+
+    const count = this.results.length;
+    this.domEmpty.hidden = count !== 0;
+    if (this.domCount) {
+      const total = this.items.length.toLocaleString();
+      this.domCount.textContent = count === this.items.length
+        ? `全${total}件` : `${count.toLocaleString()}件 / 全${total}件`;
+    }
+    const pages = Math.ceil(count / this.pageSize);
+    this.domPagination.hidden = pages <= 1;
+    this.domPrev.disabled = this.page === 0;
+    this.domNext.disabled = this.page + 1 >= pages;
+    this.domPageCount.textContent = `${this.page + 1} / ${pages}ページ`;
+  }
+
+  _appendRow(rows, item) {
+    const link = document.createElement('a');
+    link.id = 'RFC' + item.number;
+    link.href = item.href;
+    link.className = 'list-group-item list-group-item-action';
+    if (item.status) {
+      link.dataset.st = item.status;
+    }
+    const titles = document.createElement('span');
+    titles.className = 'rfc-list-titles';
+    for (const [lang, title] of [['en', item.titleEn], ['ja', item.titleJa]]) {
+      if (title) {
+        const span = document.createElement('span');
+        span.className = 'rfc-title-' + lang;
+        span.lang = lang;
+        span.textContent = title;
+        titles.appendChild(span);
+      }
+    }
+    link.appendChild(titles);
+    rows.appendChild(link);
+    if (!item.successors.length) {
+      return;
+    }
+    link.classList.add('obs');
+    const successors = document.createElement('div');
+    successors.className = 'rfc-successors';
+    const label = document.createElement('span');
+    label.className = 'mr-2';
+    label.textContent = '後継RFC';
+    successors.appendChild(label);
+    for (const number of item.successors) {
+      const successor = document.createElement('a');
+      successor.className = 'd-inline-block mr-2';
+      successor.href = this.itemsByNumber.get(String(number))?.href
+        || `https://datatracker.ietf.org/doc/html/rfc${number}`;
+      successor.textContent = `RFC ${number}`;
+      successors.appendChild(successor);
+    }
+    rows.appendChild(successors);
   }
 }
