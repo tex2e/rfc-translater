@@ -17,7 +17,7 @@ from ...infrastructure.repository.rfcjsontransrepository import IRfcJsonTransRep
 from ...infrastructure.repository.rfcjsondatasummaryrepository import IRfcJsonDataSummaryRepository
 from ...infrastructure.repository.rfchtmlrepository import IRfcHtmlRepository
 from .rfc_toc import make_toc_rows, section_number, toc_section_targets
-from . import mono_table
+from . import mono_table, reference_list
 
 
 def make_html(rfc: IRfc,
@@ -71,6 +71,7 @@ def make_html(rfc: IRfc,
                                        toc_heading_ids=toc_heading_ids,
                                        rule_start=RfcHtmlHelper.rule_start_index(contents),
                                        toc_rows=toc_rows,
+                                       reference_indexes=reference_list.reference_indexes(contents),
                                        RfcJsonElem=RfcJsonElem, RfcHtmlHelper=RfcHtmlHelper)
 
     # 翻訳したRFC (html) の作成
@@ -319,6 +320,11 @@ class RfcHtmlHelper:
     def render_mono_ja(text: str, indent: int, is_draft: bool = False) -> str:
         """mono 段落の訳文を、罫線の表は <table>、それ以外は <pre> にした HTML"""
         return mono_table.render(text, indent, lambda s: RfcHtmlHelper.link_rfc_refs(s, is_draft))
+
+    @staticmethod
+    def render_reference(text: str, attrs: str, is_draft: bool = False) -> str:
+        """参考文献の項目を <dl> にした HTML"""
+        return reference_list.render(text, lambda s: RfcHtmlHelper.link_rfc_refs(s, is_draft), attrs)
 
     @staticmethod
     def indent(text: str, prefix: str) -> str:

@@ -10,6 +10,7 @@ from ...domain.valueobject.rfc import IRfc, Rfc, RfcJsonElem
 from ...infrastructure.repository.rfcjsontransrepository import IRfcJsonTransRepository
 from ...infrastructure.repository.rfchtmlrepository import IRfcHtmlRepository
 from ...domain.services.rfcutils import RfcUtils
+from .reference_list import restore_text
 
 
 def make_json_from_html(rfc: IRfc,
@@ -90,14 +91,14 @@ def make_json_from_html(rfc: IRfc,
             row_data[RfcJsonElem.Contents.MERGED_PARAGRAPHS] = merged_count
 
         # 文章のとき、indent-N というクラス名から、インデントレベル N を取得する
-        if tag_name == 'p' or front_heading:
+        if tag_name in ('p', 'dl') or front_heading:
             for class_ in texts[0].attrs.get('class'):
                 if class_.startswith('indent-'):
                     row_data[RfcJsonElem.Contents.INDENT] = int(class_.replace('indent-', ''))
                     break
 
         # 英文 (en)
-        row_data[RfcJsonElem.Contents.TEXT] = texts[0].text.strip()
+        row_data[RfcJsonElem.Contents.TEXT] = _paragraph_text(texts[0])
 
         # 等幅の対訳 (mono) のとき、原文と訳文の行・インデントをそのまま取得する
         if 'mono-row' in row.get('class', []):
@@ -139,7 +140,7 @@ def make_json_from_html(rfc: IRfc,
 
         # 翻訳文 (ja)
         if len(texts) >= 2:
-            row_data[RfcJsonElem.Contents.JA] = texts[1].text.strip()
+            row_data[RfcJsonElem.Contents.JA] = _paragraph_text(texts[1])
 
         # HTMLに翻訳文が無い（消えてしまった）場合は、空文字を追加する
         if not (RfcJsonElem.Contents.JA in row_data):
@@ -152,6 +153,13 @@ def make_json_from_html(rfc: IRfc,
 
     # RFCデータ(JSON)の書き込み
     rfc_json_trans_repo.save(rfc, data)
+
+
+def _paragraph_text(element) -> str:
+    """段落の文字列。<dl> で表示した参考文献は、ラベルと本文をつないで1つの文字列に戻す"""
+    if element.name == 'dl':
+        return restore_text(element)
+    return element.text.strip()
 
 
 if __name__ == '__main__':
