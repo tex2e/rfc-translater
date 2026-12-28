@@ -2418,16 +2418,6 @@ class RfcHistoryGraphUi {
 // html/index.html
 
 document.addEventListener('DOMContentLoaded', function () {
-  const notice = document.querySelector('.rfc-notice');
-  if (notice) {
-    const mobile = window.matchMedia('(max-width: 575.98px)');
-    const updateNotice = () => {
-      notice.open = !mobile.matches;
-      notice.classList.toggle('rfc-notice-static', !mobile.matches);
-    };
-    updateNotice();
-    mobile.addEventListener('change', updateNotice);
-  }
   const rfcList = new RfcListUi();
   rfcList.setup();
 });
@@ -2448,9 +2438,25 @@ class RfcListUi {
     this.pagers = Array.from(document.querySelectorAll('.rfc-pagination'), nav => {
       const prev = nav.querySelector('[data-step="-1"]');
       const next = nav.querySelector('[data-step="1"]');
-      prev.addEventListener('click', () => this._changePage(-1));
-      next.addEventListener('click', () => this._changePage(1));
-      return { nav, prev, next, count: nav.querySelector('.rfc-page-count') };
+      const first = nav.querySelector('[data-page="first"]');
+      const last = nav.querySelector('[data-page="last"]');
+      const input = nav.querySelector('.rfc-page-number');
+      first.addEventListener('click', () => this._goToPage(0));
+      prev.addEventListener('click', () => this._goToPage(this.page - 1));
+      next.addEventListener('click', () => this._goToPage(this.page + 1));
+      last.addEventListener('click', () => this._goToPage(this.pageCount - 1));
+      input.addEventListener('focus', () => input.select());
+      input.addEventListener('blur', () => { input.value = this.page + 1; });
+      input.addEventListener('keydown', evt => {
+        if (evt.isComposing || evt.keyCode === 229) return;
+        if (evt.key === 'Escape') input.blur();
+        if (evt.key !== 'Enter') return;
+        evt.preventDefault();
+        const value = this._normalize(input.value).trim();
+        if (/^\d+$/.test(value)) this._goToPage(Number(value) - 1);
+        else input.select();
+      });
+      return { nav, first, prev, input, next, last, count: nav.querySelector('.rfc-page-count') };
     });
     this.pageSize = Number(this.domList.dataset.pageSize);
     this.items = JSON.parse(data.textContent).map(([number, href, titleEn, titleJa, status, successors]) =>
@@ -2564,9 +2570,8 @@ class RfcListUi {
         this.results.unshift(exact);
       }
     }
-    const lastPage = Math.max(1, Math.ceil(this.results.length / this.pageSize));
-    this.page = Math.min(lastPage, Math.max(1, requestedPage)) - 1;
-    this._render();
+    this.pageCount = Math.ceil(this.results.length / this.pageSize);
+    this._goToPage(requestedPage - 1, false);
   }
 
   _stripPunctuation(word) {
@@ -2594,10 +2599,10 @@ class RfcListUi {
     };
   }
 
-  _changePage(offset) {
-    this.page += offset;
+  _goToPage(index, focusResult = true) {
+    this.page = Math.max(0, Math.min(this.pageCount - 1, index));
     this._render();
-    this.domList.firstElementChild?.focus();
+    if (focusResult) this.domList.firstElementChild?.focus();
   }
 
   _render() {
@@ -2621,12 +2626,12 @@ class RfcListUi {
       this.domCount.textContent = count === this.items.length
         ? `全${total}件` : `${count.toLocaleString()}件 / 全${total}件`;
     }
-    const pages = Math.ceil(count / this.pageSize);
     for (const pager of this.pagers) {
-      pager.nav.hidden = pages <= 1;
-      pager.prev.disabled = this.page === 0;
-      pager.next.disabled = this.page + 1 >= pages;
-      pager.count.textContent = pages ? `${this.page + 1} / ${pages}ページ` : '';
+      pager.nav.hidden = this.pageCount <= 1;
+      pager.first.disabled = pager.prev.disabled = this.page === 0;
+      pager.last.disabled = pager.next.disabled = this.page + 1 >= this.pageCount;
+      pager.input.value = this.page + 1;
+      pager.count.textContent = `/ ${this.pageCount}`;
     }
     this._saveSearch();
   }
