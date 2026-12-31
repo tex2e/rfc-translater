@@ -2708,10 +2708,10 @@ In this Appendix, the memory control structure that contains all information reg
         </p>
       </div>
     </div>
-    <div class="row" id="Appendix-A---Detailed-Watchdog-Algorithm-p2">
-      <div class="col-sm-12 col-md-12">
+    <div class="row mono-row" id="Appendix-A---Detailed-Watchdog-Algorithm-p2">
+      <div class="col-sm-12 col-md-6">
         <span class="paragraph-anchor" id="Appendix-A---Detailed-Watchdog-Algorithm-p3" aria-hidden="true"></span>
-        <pre class="text text-monospace" lang="en">
+        <pre class="text text-monospace mono-text" lang="en">
    Status:
      OKAY:       The connection is up
      SUSPECT:    Failover has been initiated on the connection.
@@ -2727,6 +2727,23 @@ In this Appendix, the memory control structure that contains all information reg
      NumDWA:     Number of DWAs received during REOPEN
         </pre>
       </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   状態:
+     OKAY:       接続は稼働している
+     SUSPECT:    接続のフェイルオーバーが開始されている。
+     DOWN:       接続は閉じられている。
+     REOPEN:     閉じた接続を再び開こうとしている
+     INITIAL:    最初に作成されたときのpcbの初期状
+                 態。このpcbは一度も開かれていない。
+
+   変数:
+     Pending:    応答のない未処理のwatchdog要求
+                 がある場合、TRUEに設定される
+     Tw:         watchdogタイマーの値
+     NumDWA:     REOPEN中に受信したDWAの数
+        </pre>
+      </div>
     </div>
     <div class="row" id="Appendix-A---Detailed-Watchdog-Algorithm-p4">
       <div class="col-sm-12 col-md-6">
@@ -2740,8 +2757,8 @@ TWは、数秒で測定されたウォッチドッグタイマーです。毎秒
         </p>
       </div>
     </div>
-    <div class="row" id="Appendix-A---Detailed-Watchdog-Algorithm-p5">
-      <div class="col-sm-12 col-md-12">
+    <div class="row mono-row" id="Appendix-A---Detailed-Watchdog-Algorithm-p5">
+      <div class="col-sm-12 col-md-6">
         <span class="paragraph-anchor" id="Appendix-A---Detailed-Watchdog-Algorithm-p6" aria-hidden="true"></span>
         <span class="paragraph-anchor" id="Appendix-A---Detailed-Watchdog-Algorithm-p7" aria-hidden="true"></span>
         <span class="paragraph-anchor" id="Appendix-A---Detailed-Watchdog-Algorithm-p8" aria-hidden="true"></span>
@@ -2749,7 +2766,7 @@ TWは、数秒で測定されたウォッチドッグタイマーです。毎秒
         <span class="paragraph-anchor" id="Appendix-A---Detailed-Watchdog-Algorithm-p10" aria-hidden="true"></span>
         <span class="paragraph-anchor" id="Appendix-A---Detailed-Watchdog-Algorithm-p11" aria-hidden="true"></span>
         <span class="paragraph-anchor" id="Appendix-A---Detailed-Watchdog-Algorithm-p12" aria-hidden="true"></span>
-        <pre class="text text-monospace" lang="en">
+        <pre class="text text-monospace mono-text" lang="en">
    SetWatchdog()
    {
    /*
@@ -2883,6 +2900,162 @@ TWは、数秒で測定されたウォッチドッグタイマーです。毎秒
 
    /*
    OnConnectionDown() is called whenever a connection goes down
+   */
+   OnConnectionDown(pcb)
+   {
+       pcb-&gt;status = DOWN;
+       CloseConnection();
+       switch (pcb-&gt;status){
+          case OKAY:
+             Failover(pcb);
+             SetWatchdog();
+             break;
+          case SUSPECT:
+          case REOPEN:
+             SetWatchdog();
+             break;
+          default:
+             error(&#34;Shouldn&#39;t be here!);
+             break;
+          }
+   }
+        </pre>
+      </div>
+      <div class="col-sm-12 col-md-6">
+        <pre class="text text-monospace mono-text" lang="ja">
+   SetWatchdog()
+   {
+   /*
+    SetWatchdog() は、ウォッチドッグタイマーTwを
+    リセットする必要があるときに呼び出される。
+    ウォッチドッグタイマーの値は、デフォルトの初
+    期値TWINITと、-2秒から2秒までの範囲のジッター
+    に基づいて計算される。TWINITのデフォルトは30
+    秒であり、6秒未満に設定してはならない (MUST NOT)。
+   */
+       Tw=TWINIT -2.0 + 4.0 * random() ;
+       SetTimer(Tw) ;
+       return ;
+   }
+
+   /*
+    OnReceive() は、ピアからメッセージを受信す
+    るたびに呼び出される。このメッセージは、要
+    求または応答であってもよく (MAY)、DWR
+    メッセージとDWAメッセージを含む場合がある。
+    Pendingはグローバル変数であると想定する。
+   */
+   OnReceive(pcb, msgType)
+
+   {
+      if (msgType == DWA) {
+           Pending = FALSE;
+           }
+      switch (pcb-&gt;Status){
+      case OKAY:
+           SetWatchdog();
+           break;
+      case SUSPECT:
+           pcb-&gt;Status = OKAY;
+           Failback(pcb);
+           SetWatchdog();
+           break;
+      case REOPEN:
+           if (msgType == DWA) {
+              NumDWA++;
+              if (NumDWA == 3) {
+                 pcb-&gt;status = OKAY;
+                 Failback();
+              }
+           } else {
+              Throwaway(received packet);
+           }
+           break;
+      case INITIAL:
+      case DOWN:
+           Throwaway(received packet);
+           break;
+      default:
+           Error(&#34;Shouldn&#39;t be here!&#34;);
+           break;
+      }
+   }
+
+   /*
+   OnTimerElapsed() は、Twがゼロ (0) になるたびに呼び出される。
+   */
+   OnTimerElapsed(pcb)
+   {
+       switch (pcb-&gt;status){
+          case OKAY:
+             if (!Pending) {
+                SendWatchdog(pcb);
+                SetWatchdog();
+                Pending = TRUE;
+                break;
+             }
+             pcb-&gt;status = SUSPECT;
+
+             FailOver(pcb);
+             SetWatchdog();
+             break ;
+          case SUSPECT:
+             pcb-&gt;status = DOWN;
+             CloseConnection(pcb);
+             SetWatchdog();
+             break;
+          case INITIAL:
+          case DOWN:
+             AttemptOpen(pcb);
+             SetWatchdog();
+             break;
+          case REOPEN:
+             if (!Pending) {
+                SendWatchdog(pbc);
+                SetWatchdog();
+                Pending = TRUE;
+                break;
+             }
+             if (NumDWA &lt; 0) {
+                pcb-&gt;status = DOWN;
+                CloseConnection(pcb);
+             } else {
+                NumDWA = -1;
+             }
+             SetWatchdog();
+             break;
+          default:
+             error(&#34;Shouldn&#39;t be here!);
+             break;
+          }
+   }
+
+   /*
+   OnConnectionUp() は、コネクションが確立するたびに呼び出される
+   */
+   OnConnectionUp(pcb)
+   {
+       switch (pcb-&gt;status){
+          case INITIAL:
+             pcb-&gt;status = OKAY;
+             SetWatchdog();
+             break;
+          case DOWN:
+             pcb-&gt;status = REOPEN;
+             NumDWA = 0;
+             SendWatchdog(pcb);
+
+             SetWatchdog();
+             Pending = TRUE;
+             break;
+          default:
+             error(&#34;Shouldn&#39;t be here!);
+             break;
+          }
+   }
+
+   /*
+   OnConnectionDown() は、コネクションが切断されるたびに呼び出される
    */
    OnConnectionDown(pcb)
    {
