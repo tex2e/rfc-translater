@@ -85,6 +85,12 @@ class TestTableWithoutOuterBorder(unittest.TestCase):
         lines = ('---------+----------+---------\n' + OPEN).split('\n')
         self.assertEqual(parse_table(lines)['header'], ['First Operation', 'Second Operation', 'Ordering'])
 
+    def test_each_bordered_group_is_one_row(self):
+        lines = ['操作   | A   | B', '-------+-----+-----', 'set    | ok  | ng', 'status |     |', '       |     | or', '       |     |',
+                 '       |     | see 2', '-------+-----+-----', 'set    | ng  | ok', 'any    |     |', '-------+-----+-----', 'get    | ok  | ok']
+        self.assertEqual(parse_table(lines)['rows'],
+                         [['set status', 'ok', 'ng or see 2'], ['set any', 'ng', 'ok'], ['get', 'ok', 'ok']])
+
     def test_pipes_without_border_are_not_a_table(self):
         self.assertFalse(has_table('a = b | c\n  | d\nx = y | z'))
 
