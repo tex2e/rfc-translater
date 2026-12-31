@@ -17,6 +17,20 @@ from lint_translation import (  # noqa: E402
 
 
 class TestRfc2119AnnotationCount(unittest.TestCase):
+    def test_keyword_split_across_table_rows_is_one_keyword(self):
+        en = "| RECURRENCE-ID | Otherwise, it MUST |\n|               | NOT be present.    |"
+        self.assertEqual(count_rfc2119_keywords(en), {"MUST NOT": 1})
+        # 別々のセルの MUST と NOT は結合しない
+        self.assertEqual(count_rfc2119_keywords("| MUST | a |\n| NOT  | b |"), {"MUST": 1})
+
+    def test_keyword_only_cells_kept_as_is_need_no_annotation(self):
+        en = "| Attribute |MUST| MAY |\n| a | M | P |\nThe value MUST be set."
+        ja = "| 属性      |MUST| MAY |\n| a | M | P |\n値を設定しなければならない (MUST)。"
+        self.assertEqual(check_rfc2119_annotation_count(en, ja), [])
+        # セルの外の付け漏れは引き続き検出する
+        self.assertTrue(check_rfc2119_annotation_count(
+            en + " It MAY be zero.", ja + "ゼロでもよい。"))
+
     def test_glossary_bullets_do_not_add_normative_requirements(self):
         en = "o MUST: This word, or the terms REQUIRED or SHALL, means an absolute requirement."
         self.assertEqual(check_rfc2119_annotation_count(en, "必須要件を示す用語です。"), [])

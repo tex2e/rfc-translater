@@ -770,11 +770,15 @@ def detect_rfc2119(en):
     return list(_detect_rfc2119_cached(en))
 
 
+# 罫線の表のセルの中で改行され、"MUST |" と "| NOT" に分かれたキーワード
+TABLE_SPLIT_NOT_RE = re.compile(r"\b(MUST|SHALL|SHOULD) *\|[ |]*\n[ |]*NOT\b")
+
+
 # 同じ段落の原文を複数のチェックが繰り返し解析するため、結果をキャッシュする
 @functools.lru_cache(maxsize=65536)
 def _detect_rfc2119_cached(en):
     found = []
-    masked = _mask_hyphenated_identifiers(en)
+    masked = _mask_hyphenated_identifiers(TABLE_SPLIT_NOT_RE.sub(r"\1 NOT", en))
     for kw, pattern, strength in RFC2119_COMPILED:
         if kw.split()[0] not in masked:
             continue  # キーワードの先頭語が含まれなければ正規表現を走らせない
@@ -947,6 +951,22 @@ def _format_keyword_counts(counts):
                      for kw, n in sorted(counts.items(), key=lambda x: -x[1])) or "なし"
 
 
+KEYWORD_CELL_RE = re.compile(
+    r"(?<=\|) *(MUST(?: NOT)?|SHALL(?: NOT)?|SHOULD(?: NOT)?|REQUIRED|(?:NOT )?RECOMMENDED|MAY|OPTIONAL) *(?=\|)")
+
+
+def drop_untranslated_keyword_cells(en, ja):
+    """罫線の表で、キーワードだけのセル (AVPフラグ規則の見出しなど) が訳文の同じ行に
+    そのまま残っている場合、文としての指示ではないため注釈の照合から外す。"""
+    en_lines, ja_lines = en.split("\n"), ja.split("\n")
+    if len(en_lines) != len(ja_lines):
+        return en
+    return "\n".join(
+        KEYWORD_CELL_RE.sub(" ", e)
+        if KEYWORD_CELL_RE.findall(e) == KEYWORD_CELL_RE.findall(j) else e
+        for e, j in zip(en_lines, ja_lines))
+
+
 def check_rfc2119_annotation_count(en, ja):
     """E014/E015/W011: 訳文の (MUST) 等の注釈が、原文のキーワードと種類・個数で一致するか。
     スタイルガイドは全キーワードへの注釈の併記を求めているため、個数の不一致は
@@ -962,6 +982,7 @@ def check_rfc2119_annotation_count(en, ja):
         return []  # BCP 14 の定型文・参照の説明はキーワードを列挙するだけで指示ではない
     if KEYWORD_DEFINITION_RE.search(en):
         return []
+    en = drop_untranslated_keyword_cells(en, ja)
     # 原文のキーワードは原文の表記で数え、注釈との比較だけ同義語を正規形に揃える
     expected = Counter()
     for kw, n in count_rfc2119_keywords(en).items():
