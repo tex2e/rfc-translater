@@ -114,6 +114,9 @@ def _parse_closed(lines: list[str], is_open: bool = False) -> dict | None:
     one_row_per_block = _is_one_row_per_block([b for g in body for b in _blocks(g)])
 
     def to_rows(group: list[list[str]]) -> list[list[str]]:
+        if is_open and len(body) >= 3:
+            # 外枠のない表で罫線が何本もあるときは、罫線が項目の区切りである
+            return [_merge(group)]
         if one_row_per_block:
             return [_merge(block) for block in _blocks(group)]
         if _is_centered(group):
