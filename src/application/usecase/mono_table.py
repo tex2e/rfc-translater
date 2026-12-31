@@ -10,6 +10,8 @@ import re
 import markupsafe
 
 _BORDER_RE = re.compile(r'^\s*[+|][-=+|:\s]*[+|]\s*$')
+# 外枠のない表の罫線（---+---+---）
+_OPEN_BORDER_RE = re.compile(r'^\s*[-=]+(?:\+[-=]+)+\+?\s*$')
 _CJK_RE = re.compile(r'[　-ヿ㐀-鿿＀-￯]')
 
 
@@ -32,6 +34,8 @@ def _join(a: str, b: str) -> str:
         return b
     if not b:
         return a
+    if a[-1] in '、。（「' or b[0] in '、。）」':
+        return a + b
     sep = '' if _CJK_RE.search(a[-1]) and _CJK_RE.search(b[0]) else ' '
     return a + sep + b
 
@@ -45,6 +49,12 @@ def _blocks(group: list[list[str]]) -> list[list[list[str]]]:
         elif blocks[-1]:
             blocks.append([])
     return [b for b in blocks if b]
+
+
+def _is_centered(group: list[list[str]]) -> bool:
+    """先頭の列が上下の中央に1か所だけ書かれた、1項目分のまとまりか。"""
+    filled = [cells[0] != '' for cells in group if any(cells)]
+    return sum(filled) == 1 and not filled[0]
 
 
 def _is_one_row_per_block(blocks: list[list[list[str]]]) -> bool:
@@ -64,8 +74,20 @@ def _is_one_row_per_block(blocks: list[list[list[str]]]) -> bool:
     return longer * 2 >= len(blocks)
 
 
+def _merge(group: list[list[str]]) -> list[str]:
+    return [functools.reduce(_join, column) for column in zip(*group)]
+
+
 def parse_table(lines: list[str]) -> dict | None:
     """罫線の表を {'header': [cells] | None, 'rows': [[cells], ...]} にする。表として読めなければ None。"""
+    if any(_OPEN_BORDER_RE.match(line) for line in lines):
+        # 外枠のない表は、外枠を補ってから読む
+        lines = ['|' + ('-' if _OPEN_BORDER_RE.match(line) else line) + '|' for line in lines if line.strip()]
+        return _parse_closed(lines, is_open=True)
+    return _parse_closed(lines)
+
+
+def _parse_closed(lines: list[str], is_open: bool = False) -> dict | None:
     groups: list[list[list[str]]] = []   # 罫線で区切ったまとまりごとの行
     boundaries: list[int] = []           # 罫線の直後に来るまとまりの番号
     current: list[list[str]] = []
@@ -93,7 +115,9 @@ def parse_table(lines: list[str]) -> dict | None:
 
     def to_rows(group: list[list[str]]) -> list[list[str]]:
         if one_row_per_block:
-            return [[functools.reduce(_join, column) for column in zip(*block)] for block in _blocks(group)]
+            return [_merge(block) for block in _blocks(group)]
+        if _is_centered(group):
+            return [_merge(group)]
         rows: list[list[str]] = []
         start_new = True
         for cells in group:
@@ -109,8 +133,12 @@ def parse_table(lines: list[str]) -> dict | None:
         return rows
 
     header = None
+    if is_open and len(groups) >= 2:
+        # 外枠のない表は上端の罫線が省かれることがあるので、最初の罫線より上を見出しとする
+        header = _merge(groups[0])
+        groups = groups[1:]
     # 表の先頭が罫線で、最初のまとまりの後にも罫線があり、さらに続きがあれば、最初のまとまりを見出しにする
-    if len(groups) >= 2 and boundaries and boundaries[0] == 0 and 1 in boundaries:
+    elif len(groups) >= 2 and boundaries and boundaries[0] == 0 and 1 in boundaries:
         first = to_rows(groups[0])
         if len(first) == 1:
             header = first[0]
@@ -121,31 +149,133 @@ def parse_table(lines: list[str]) -> dict | None:
     return {'header': header, 'rows': rows}
 
 
+def _open_table_end(lines: list[str], start: int) -> int:
+    """start 行目から始まる外枠のない表の終わり（次の行の番号）を返す。表でなければ start を返す。"""
+    if not lines[start].strip():
+        return start
+    ncol = None
+    for line in lines[start:]:
+        if _OPEN_BORDER_RE.match(line):
+            ncol = line.strip().strip('+').count('+') + 1
+            break
+        if '|' not in line:
+            return start
+    if ncol is None:
+        return start
+
+    end = start
+    n_border = n_content = 0
+    i = start
+    while i < len(lines):
+        line = lines[i]
+        if not line.strip():
+            # 改ページの跡の空行は、続きが同じ列数の罫線から始まるときだけ表の途中とみなす
+            following = next((l for l in lines[i:] if l.strip()), '')
+            if not _OPEN_BORDER_RE.match(following):
+                break
+            i += 1
+            continue
+        if _OPEN_BORDER_RE.match(line):
+            if line.strip().strip('+').count('+') + 1 != ncol:
+                break
+            n_border += 1
+        elif line.count('|') == ncol - 1:
+            n_content += 1
+        else:
+            break
+        i += 1
+        end = i
+    return end if n_border and n_content >= 2 and parse_table(lines[start:end]) else start
+
+
+def _with_notes(lines: list[str], edge: int) -> list[str] | None:
+    """表の左右の外に注記がある行を、注記を列に加えた表の行にする。表でなければ None。"""
+    ncol = None
+    rows: list[tuple[str, list[str], str] | None] = []
+    for line in lines:
+        lead, rest = line[:edge].strip(), line[edge:].rstrip()
+        if re.match(r'^[+|][-=+|:\s]*$', rest) and ('-' in rest or '=' in rest):
+            if lead:
+                return None
+            rows.append(None)
+            continue
+        if rest[0] != '|' or '|' in lead:
+            return None
+        cells = rest[1:].split('|')
+        if ncol is None:
+            ncol = len(cells)
+        if len(cells) != ncol:
+            return None
+        rows.append((lead, cells[:-1], cells[-1].strip()))
+    contents = [r for r in rows if r]
+    # 罫線のない縦線だけの並びは、シーケンス図などの一部とみなす
+    if len(contents) < 2 or len(contents) == len(rows) or ncol < 3:
+        return None
+    has_lead = any(r[0] for r in contents)
+    has_trail = any(r[2] for r in contents)
+    result = []
+    for r in rows:
+        if r is None:
+            result.append('|-|')
+            continue
+        cells = ([r[0]] if has_lead else []) + r[1] + ([r[2]] if has_trail else [])
+        result.append('|' + '|'.join(cells) + '|')
+    return result if parse_table(result) else None
+
+
 def split_segments(text: str) -> list[tuple[str, list[str]]]:
     """訳文を ('pre', 行) と ('table', 行) のまとまりに分ける。"""
     segs: list[tuple[str, list[str]]] = []
-    buf: list[str] = []
     lines = text.split('\n')
+
+    def push(kind: str, block: list[str]) -> None:
+        if kind == 'pre' and segs and segs[-1][0] == 'pre':
+            segs[-1][1].extend(block)
+        elif block:
+            segs.append((kind, block))
+
+    done = 0   # ここまでの行は segs に入れた
     i = 0
     while i < len(lines):
-        if _is_table_line(lines[i]):
-            j = i
-            while j < len(lines) and _is_table_line(lines[j]):
-                j += 1
-            block = lines[i:j]
-            if j - i >= 2 and parse_table(block):
-                if buf:
-                    segs.append(('pre', buf))
-                    buf = []
-                segs.append(('table', block))
-            else:
-                buf.extend(block)
-            i = j
-        else:
-            buf.append(lines[i])
+        end = _open_table_end(lines, i)
+        if end > i:
+            push('pre', lines[done:i])
+            push('table', lines[i:end])
+            done = i = end
+            continue
+        if not _is_table_line(lines[i]):
             i += 1
-    if buf:
-        segs.append(('pre', buf))
+            continue
+        j = i
+        while j < len(lines) and _is_table_line(lines[j]):
+            j += 1
+        # 表の左端の縦線が前後の行にも続いていれば、注記の付いた表か、図の一部である
+        edge = len(lines[i]) - len(lines[i].lstrip())
+        top, bottom = i, j
+        while top > done and lines[top - 1][edge:edge + 1] in ('|', '+'):
+            top -= 1
+        while bottom < len(lines) and lines[bottom][edge:edge + 1] in ('|', '+'):
+            bottom += 1
+        extended = (top, bottom) != (i, j)
+        # 上下に左端が「:」や波線の行が続くものは、可変長の欄を持つパケットの図などである
+        around = [lines[k][edge:edge + 1] for k in (top - 1, bottom) if 0 <= k < len(lines)]
+        is_figure = extended and any(c and c in ':~\\/' for c in around)
+        noted = _with_notes(lines[top:bottom], edge) if extended and not is_figure else None
+        if not noted and (j - i < 2 or not parse_table(lines[i:j])):
+            i = j
+            continue
+        if not extended:
+            push('pre', lines[done:i])
+            push('table', lines[i:j])
+        else:
+            push('pre', lines[done:top])
+            if noted:
+                pad = ' ' * edge
+                push('table', [pad + line for line in noted])
+            else:
+                push('pre', lines[top:bottom])
+        done = i = bottom
+    push('pre', lines[done:])
     return segs
 
 
