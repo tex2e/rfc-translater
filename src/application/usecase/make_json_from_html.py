@@ -159,6 +159,9 @@ def _paragraph_text(element) -> str:
     """段落の文字列。<dl> で表示した参考文献は、ラベルと本文をつないで1つの文字列に戻す"""
     if element.name == 'dl':
         return restore_text(element)
+    # 段落内の改行を元に戻す（make_html の my_replace_filter の逆変換）
+    for br in element.find_all('br'):
+        br.replace_with('\n' if 'line' in br.get('class', []) else '\n\n')
     return element.text.strip()
 
 

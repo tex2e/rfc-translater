@@ -219,6 +219,19 @@ class TestMakeHtmlRoundTrip(unittest.TestCase):
         self.assertEqual([normalize(p) for p in json_repo.find(rfc)[RfcJsonElem.CONTENTS]],
                          [normalize(p) for p in paragraphs])
 
+    def test_line_breaks_in_a_paragraph_are_shown_and_roundtrip(self):
+        source = RfcJsonTransFileRepository().find(Rfc('9110'))
+        paragraph = {'text': 'where:\nK is a key\n\nEnd <b>.', 'ja': 'ここで、\nK は鍵です。\n\n終わり <b>。', 'indent': 3}
+        source['contents'] = [dict(paragraph)]
+        json_repo, html_repo = MemoryJsonTransRepository(), MemoryHtmlRepository()
+        json_repo.save(Rfc('9110'), source)
+        make_html(Rfc('9110'), json_repo, RfcJsonDataSummaryFileRepository(), html_repo)
+        html = html_repo.find(Rfc('9110'))
+        self.assertIn('where:<br class="line">K is a key<br>End', html)
+        make_json_from_html(Rfc('9110'), html_repo, json_repo)
+        restored = json_repo.find(Rfc('9110'))['contents'][0]
+        self.assertEqual((restored['text'], restored['ja']), (paragraph['text'], paragraph['ja']))
+
     def test_roundtrip_keeps_contents(self):
         file_repo = RfcJsonTransFileRepository()
         for rfc_number in SAMPLE_RFCS:
