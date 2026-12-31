@@ -62,6 +62,7 @@ def make_html(rfc: IRfc,
     if missing:
         print(f'[!] RFC {rfc.get_id()}: 目次の見出し訳が未解決 ({len(missing)}件): '
               + '; '.join(missing[:5]) + ('; ...' if len(missing) > 5 else ''), file=sys.stderr)
+    reference_indexes = reference_list.reference_indexes(contents)
     output = mytemplate.render_unicode(ctx=obj, summary=summary, is_draft=is_draft,
                                        bcp14=RfcHtmlHelper.uses_bcp14(contents),
                                        orig_url=RfcHtmlHelper.get_orig_url(obj[RfcJsonElem.NUMBER], is_draft),
@@ -71,7 +72,8 @@ def make_html(rfc: IRfc,
                                        toc_heading_ids=toc_heading_ids,
                                        rule_start=RfcHtmlHelper.rule_start_index(contents),
                                        toc_rows=toc_rows,
-                                       reference_indexes=reference_list.reference_indexes(contents),
+                                       reference_indexes=reference_indexes,
+                                       ref_kind_class=lambda i: reference_list.css_class(reference_indexes[i]),
                                        RfcJsonElem=RfcJsonElem, RfcHtmlHelper=RfcHtmlHelper)
 
     # 翻訳したRFC (html) の作成
@@ -83,11 +85,10 @@ class RfcHtmlHelper:
 
     @staticmethod
     def my_replace_filter(text):
-        """HTML文字列をエスケープする"""
-        text = text.replace('\n\n', '\x06\x06')
+        """HTML文字列をエスケープする。段落内の改行は、空行 (\\n\\n) を <br>、
+        単独の改行 (\\n) を <br class="line"> にし、HTMLから読み戻すときに区別できるようにする"""
         text = str(markupsafe.escape(text))
-        text = text.replace('\x06\x06', '<br>')
-        return text
+        return text.replace('\n\n', '<br>').replace('\n', '<br class="line">')
 
     @staticmethod
     def escape(text: str) -> str:
@@ -322,9 +323,9 @@ class RfcHtmlHelper:
         return mono_table.render(text, indent, lambda s: RfcHtmlHelper.link_rfc_refs(s, is_draft))
 
     @staticmethod
-    def render_reference(text: str, attrs: str, is_draft: bool = False) -> str:
+    def render_reference(text: str, attrs: str, is_draft: bool = False, kind: str = reference_list.LABELLED) -> str:
         """参考文献の項目を <dl> にした HTML"""
-        return reference_list.render(text, lambda s: RfcHtmlHelper.link_rfc_refs(s, is_draft), attrs)
+        return reference_list.render(text, lambda s: RfcHtmlHelper.link_rfc_refs(s, is_draft), attrs, kind)
 
     @staticmethod
     def indent(text: str, prefix: str) -> str:

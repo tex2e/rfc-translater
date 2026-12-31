@@ -39,7 +39,44 @@ class TestReferenceList(unittest.TestCase):
             {'text': '10. Security', 'ja': '10. セキュリティ', 'section_title': True},
             entry,
         ]
-        self.assertEqual(reference_list.reference_indexes(contents), {2})
+        self.assertEqual(reference_list.reference_indexes(contents), {2: reference_list.LABELLED})
+
+    def _kinds(self, *entries):
+        contents = [{'text': '9. References', 'ja': '9. 参考文献', 'section_title': True}]
+        contents += [{'text': text, 'ja': ja or text, 'indent': indent} for indent, text, ja in entries]
+        return {i - 1: kind for i, kind in reference_list.reference_indexes(contents).items()}
+
+    def test_entries_following_a_label_are_continuations(self):
+        self.assertEqual(self._kinds(
+            (3, '[BCP13] Freed, N., "Media Types", BCP 13, RFC 4289, December 2005.', None),
+            (14, 'Freed, N., "Media Type Specifications", BCP 13, RFC 6838, January 2013.', None),
+            (14, '<https://www.rfc-editor.org/info/bcp13>', None),
+            (3, 'The authors would like to thank "Someone Else" for RFC 2119.', None),
+            (14, 'Not a continuation.', None),
+        ), {0: 'labelled', 1: 'continued', 2: 'continued'})
+
+    def test_labels_without_brackets(self):
+        text = '%s Bradner, S., "Key words for use in RFCs", RFC 2119, March 1997.'
+        for label in ('RFC 2119', '1.', '12', 'KEYWORDS', 'XML-C14N', 'URI-Literal', '[RFC-2119],'):
+            with self.subTest(label=label):
+                self.assertEqual(self._kinds((3, text % label, None)), {0: 'labelled'})
+                dl = _render(text % label)
+                self.assertEqual(dl.dt.text, label)
+                self.assertEqual(reference_list.restore_text(dl), text % label)
+
+    def test_entries_without_labels(self):
+        text = 'Bradner, S., "Key words for use in RFCs", RFC 2119, March 1997.'
+        self.assertEqual(self._kinds((3, text, None), (3, 'ITU-T Recommendation H.245 (1998): "Control".', None)),
+                         {0: 'plain', 1: 'plain'})
+        dl = BeautifulSoup(reference_list.render(text, lambda s: s, '', 'plain'), 'html.parser').dl
+        self.assertIsNone(dl.dt)
+        self.assertEqual(reference_list.restore_text(dl), text)
+
+    def test_numbered_lists_in_the_body_are_not_references(self):
+        self.assertEqual(self._kinds((3, '1. Fixed the "Hop Limit" field in RFC 2460.', None), (3, '2. Other.', None)), {})
+        self.assertEqual(self._kinds((3, '1. Mills, D., "Network Time", RFC 1305, March 1992.', None),
+                                     (3, '2. The Open Group. The Single UNIX Specification.', None)),
+                         {0: 'labelled', 1: 'labelled'})
 
     def test_headings(self):
         for heading, expected in [('12.1. Normative References', True), ('8. Normative Reference', True),
