@@ -4,6 +4,7 @@
 # 訳文のデータは原文と同じ行構造のまま保存し、表示のときだけ <table> に組み直す。
 # ------------------------------------------------------------------------------
 
+import functools
 import re
 
 import markupsafe
@@ -35,6 +36,34 @@ def _join(a: str, b: str) -> str:
     return a + sep + b
 
 
+def _blocks(group: list[list[str]]) -> list[list[list[str]]]:
+    """空行（すべてのセルが空の行）で区切ったまとまりに分ける。"""
+    blocks: list[list[list[str]]] = [[]]
+    for cells in group:
+        if any(cells):
+            blocks[-1].append(cells)
+        elif blocks[-1]:
+            blocks.append([])
+    return [b for b in blocks if b]
+
+
+def _is_one_row_per_block(blocks: list[list[list[str]]]) -> bool:
+    """空行や罫線で1項目ずつ区切られ、先頭の列も折り返している表か。
+
+    1行に1項目を並べた一覧と区別するため、どのまとまりも先頭の列が上から詰めて書かれ、
+    半数以上が先頭の列より下まで続いていることを条件にする。"""
+    if len(blocks) < 3:
+        return False
+    longer = 0
+    for block in blocks:
+        filled = [b[0] != '' for b in block]
+        n = sum(filled)
+        if not 1 <= n <= 5 or not all(filled[:n]):
+            return False
+        longer += len(block) > n
+    return longer * 2 >= len(blocks)
+
+
 def parse_table(lines: list[str]) -> dict | None:
     """罫線の表を {'header': [cells] | None, 'rows': [[cells], ...]} にする。表として読めなければ None。"""
     groups: list[list[list[str]]] = []   # 罫線で区切ったまとまりごとの行
@@ -59,7 +88,12 @@ def parse_table(lines: list[str]) -> dict | None:
     if not groups or not ncol or ncol < 2:
         return None
 
+    body = groups[1:] if len(groups) >= 2 else groups
+    one_row_per_block = _is_one_row_per_block([b for g in body for b in _blocks(g)])
+
     def to_rows(group: list[list[str]]) -> list[list[str]]:
+        if one_row_per_block:
+            return [[functools.reduce(_join, column) for column in zip(*block)] for block in _blocks(group)]
         rows: list[list[str]] = []
         start_new = True
         for cells in group:

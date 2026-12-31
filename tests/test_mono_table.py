@@ -46,5 +46,19 @@ class TestMonoTable(unittest.TestCase):
         self.assertIn('<td>CH, EE</td>', html)
 
 
+class TestWrappedFirstColumn(unittest.TestCase):
+    def test_blank_separated_items_become_one_row_each(self):
+        lines = ["| Request | 直接の応答である場合、 |", "| ID      | IDを含む               |", "|         | 整数。                 |",
+                 "|         |                        |", "| EID     | 4バイトの              |", "|         | 整数。                 |",
+                 "|         |                        |", "| Type    | 種別。                 |"]
+        self.assertEqual(parse_table(lines)["rows"], [
+            ["Request ID", "直接の応答である場合、 IDを含む整数。"], ["EID", "4バイトの整数。"], ["Type", "種別。"]])
+
+    def test_one_item_per_line_list_is_not_merged(self):
+        lines = ["| DTSTART  | 1      |", "| EXDATE   | 0+     |", "|          |        |", "| GEO      | 0 or 1 |",
+                 "| LOCATION | 0 or 1 |", "|          |        |", "| URL      | 0 or 1 |"]
+        self.assertEqual(len(parse_table(lines)["rows"]), 5)
+
+
 if __name__ == '__main__':
     unittest.main()
